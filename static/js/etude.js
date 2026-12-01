@@ -32,7 +32,7 @@ function joursCollecte(duree, debut) {
 }
 
 function ficheVide() {
-  return { theme: "", objectif: "", cible: [], zones: [], secteurs: [], taille: 400, duree: 15, cout: "", date_debut: "", outil: "kobo" };
+  return { theme: "", objectif: "", cible: [], zones: [], secteurs: [], taille: 400, duree: 15, cout: "", date_debut: "", outil: "kobo", outils: ["kobo"] };
 }
 
 /** Fiche telle que le serveur l'attend : listes jointes par des virgules. */
@@ -146,10 +146,10 @@ function panneauTerrain() {
       <div class="curseur"><div class="cu-tete"><label for="e-duree">Durée de l'enquête</label><b><span id="v-duree"></span> jours</b></div>
         <input type="range" id="e-duree" data-f="duree" min="3" max="60" step="1"></div>
     </div>
-    <div class="lib" style="margin:16px 0 8px">Outil de collecte prioritaire</div>
+    <div class="lib" style="margin:16px 0 8px">Plateformes de collecte <span class="ex">cochez-en une ou plusieurs : leurs réponses s'additionnent dans une même base</span></div>
     <div class="choix-outil">
-      <button class="outil" data-outil="kobo"><b>KoboToolbox</b><span>XLSForm, KoboCollect hors ligne, API de suivi</span></button>
-      <button class="outil" data-outil="questionpro"><b>QuestionPro</b><span>Import du questionnaire, application hors ligne</span></button>
+      <label class="outil"><input type="checkbox" data-outil="kobo"><span class="outil-txt"><b>KoboToolbox</b><span>XLSForm, KoboCollect hors ligne, API de suivi</span></span></label>
+      <label class="outil"><input type="checkbox" data-outil="questionpro"><span class="outil-txt"><b>QuestionPro</b><span>Import du questionnaire, application hors ligne</span></span></label>
     </div>`;
 }
 
@@ -203,7 +203,15 @@ function lierEtude(app) {
     f[cle].splice(+k, 1);
     rafraichirEtude();
   });
-  app.querySelectorAll("[data-outil]").forEach((b) => (b.onclick = () => { f.outil = b.dataset.outil; rafraichirEtude(); }));
+  app.querySelectorAll("[data-outil]").forEach((c) => (c.onchange = () => {
+    // plusieurs plateformes possibles ; au moins une reste cochée, la première est l'outil principal
+    const choisis = new Set(f.outils || [f.outil || "kobo"]);
+    c.checked ? choisis.add(c.dataset.outil) : choisis.delete(c.dataset.outil);
+    if (!choisis.size) choisis.add(c.dataset.outil);
+    f.outils = ["kobo", "questionpro"].filter((o) => choisis.has(o));
+    f.outil = f.outils[0];
+    rafraichirEtude();
+  }));
   app.querySelectorAll("[data-espace]").forEach((b) => (b.onclick = () => {
     const liste = ESPACES_JS[b.dataset.espace];
     const tous = liste.every((p) => f.zones.includes(p));
@@ -284,7 +292,10 @@ function rafraichirEtude(complet) {
   $("#v-taille").textContent = n.toLocaleString("fr-FR");
   $("#v-duree").textContent = f.duree;
   ["e-taille", "e-duree"].forEach((id) => { const el = $("#" + id); el.value = f[el.dataset.f]; el.style.setProperty("--p", `${((el.value - el.min) / (el.max - el.min)) * 100}%`); });
-  document.querySelectorAll("[data-outil]").forEach((b) => b.classList.toggle("actif", b.dataset.outil === f.outil));
+  document.querySelectorAll("[data-outil]").forEach((c) => {
+    c.checked = (f.outils || [f.outil]).includes(c.dataset.outil);
+    c.closest(".outil").classList.toggle("actif", c.checked);
+  });
   document.querySelectorAll("[data-pays]").forEach((b) => b.classList.toggle("actif", f.zones.includes(b.dataset.pays)));
   document.querySelectorAll("[data-espace]").forEach((b) => {
     const l = ESPACES_JS[b.dataset.espace], n = l.filter((p) => f.zones.includes(p)).length;
@@ -305,7 +316,7 @@ function rafraichirEtude(complet) {
   $("#e-niveaux").innerHTML = f.cible.length ? `<div class="niv-col"><span class="niv dir">Direction</span>${f.cible.filter((c) => DIRECTION_JS.test(c)).map((c) => `<em>${esc(c)}</em>`).join("") || "<em class='vide-n'>—</em>"}</div>
     <div class="niv-col"><span class="niv ope">Opérationnel</span>${f.cible.filter((c) => !DIRECTION_JS.test(c)).map((c) => `<em>${esc(c)}</em>`).join("") || "<em class='vide-n'>—</em>"}</div>` : "";
   $("#e-recap").innerHTML = [["Thème", f.theme], ["Objectif", f.objectif], ["Cible", f.cible.join(", ")], ["Pays", f.zones.length ? `${f.zones.length} : ${f.zones.join(", ")}` : ""],
-    ["Secteur", f.secteurs.join(", ") || "Secteur formel"], ["Taille", `${n} répondants`], ["Durée", `${f.duree} jours`], ["Outil", f.outil === "kobo" ? "KoboToolbox" : "QuestionPro"],
+    ["Secteur", f.secteurs.join(", ") || "Secteur formel"], ["Taille", `${n} répondants`], ["Durée", `${f.duree} jours`], ["Collecte", (f.outils || [f.outil]).map((o) => (o === "kobo" ? "KoboToolbox" : "QuestionPro")).join(" et ")],
     ["Plafond", f.cout ? `${f.cout} FCFA` : "Non renseigné"]].map(([k, v]) => `<div><span>${k}</span><b class="${v ? "" : "manque"}">${esc(v || "à compléter")}</b></div>`).join("");
 
   // aperçu vivant

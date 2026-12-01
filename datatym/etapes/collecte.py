@@ -3,6 +3,7 @@ import hashlib
 import json
 import random
 import re
+import shutil
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
@@ -88,14 +89,131 @@ def lire(projet, finale=False, apurer=True):
     return apurement.appliquer(projet, df) if apurer else df
 
 
-def importer_fichier(projet, chemin):
+# ------------------------------------------------------------------ sources de collecte
+# Une même enquête peut être collectée sur plusieurs plateformes ou comptes (Kobo, QuestionPro, fichiers) : chaque source
+# garde ses réponses dans donnees/sources/<id>.csv, et la base de l'étude (collecte.csv) est leur somme.
+TYPES_SOURCE = {"kobo": "KoboToolbox", "questionpro": "QuestionPro", "fichier": "Fichier"}
+_LETTRE = {"kobo": "K", "questionpro": "Q", "fichier": "F"}
+
+
+def dossier_sources(projet):
+    return dossier(projet["slug"]) / "donnees" / "sources"
+
+
+def chemin_source(projet, sid):
+    return dossier_sources(projet) / f"{sid}.csv"
+
+
+def sources(projet):
+    """Sources de la collecte ; une étude d'avant les sources multiples est reprise telle quelle (sa source unique devient
+    la première, ses réponses gardent leur identifiant : corrections d'apurement et rappels restent valables)."""
+    d = projet["etapes"]["collecte"].setdefault("data", {})
+    if "sources" not in d:
+        d["sources"] = []
+        ancienne = str(d.get("source") or "")
+        type_ = {"API KoboToolbox": "kobo", "API QuestionPro": "questionpro"}.get(ancienne) or ("fichier" if ancienne.startswith("Fichier") else None)
+        if type_ and chemin_donnees(projet).exists():
+            s = _nouvelle(d["sources"], type_, TYPES_SOURCE[type_] if type_ != "fichier" else ancienne[8:] or "Fichier importé")
+            s["config"] = dict(d.get(type_) or {}) if type_ != "fichier" else {"nom": ancienne[8:]}
+            dossier_sources(projet).mkdir(parents=True, exist_ok=True)
+            shutil.copy(chemin_donnees(projet), chemin_source(projet, s["id"]))
+            s["n"] = len(pd.read_csv(chemin_donnees(projet), dtype=str, keep_default_na=False))
+            from .. import indice_hc
+            if type_ == "questionpro" and indice_hc.chemin_reponses(projet).exists():
+                shutil.copy(indice_hc.chemin_reponses(projet), dossier_sources(projet) / f"{s['id']}_questionpro.json")
+    return d["sources"]
+
+
+def _nouvelle(liste, type_, libelle):
+    """Nouvelle source : identifiant s1, s2… ; la première garde les identifiants de réponse d'origine, les suivantes
+    reçoivent un préfixe (K2-, Q3-…) pour que deux réponses de sources différentes ne portent jamais le même identifiant."""
+    k = 1 + max([int(s["id"][1:]) for s in liste if str(s.get("id", "")).startswith("s") and s["id"][1:].isdigit()] or [0])
+    s = {"id": f"s{k}", "type": type_, "libelle": (libelle or TYPES_SOURCE[type_]).strip()[:60], "config": {},
+         "prefixe": "" if not liste else f"{_LETTRE[type_]}{k}-", "n": 0, "maj": None}
+    liste.append(s)
+    return s
+
+
+def source_pour(projet, type_, sid=None, libelle=None, identifiant=None):
+    """Source désignée (sid), sinon celle du même type et du même formulaire (identifiant), sinon une nouvelle source."""
+    liste = sources(projet)
+    s = next((x for x in liste if x["id"] == sid), None) if sid else None
+    if s is None and identifiant:
+        s = next((x for x in liste if x["type"] == type_ and identifiant in (x["config"].get("asset"), x["config"].get("enquete"),
+                                                                          x["config"].get("lien"), x["config"].get("nom"))), None)
+    if s is None:
+        s = _nouvelle(liste, type_, libelle or TYPES_SOURCE[type_])
+    elif libelle and libelle.strip():
+        s["libelle"] = libelle.strip()[:60]
+    return s
+
+
+def retirer_source(projet, sid):
+    liste = sources(projet)
+    s = next((x for x in liste if x["id"] == sid), None)
+    if s is None:
+        raise ValueError("Source introuvable.")
+    liste.remove(s)
+    for f in (chemin_source(projet, sid), dossier_sources(projet) / f"{sid}_questionpro.json"):
+        if f.exists():
+            f.unlink()
+    fusionner(projet)
+    return s
+
+
+def enregistrer_source(projet, s, df):
+    """Réponses d'une source, puis base de l'étude recalculée comme la somme des sources."""
+    f = chemin_source(projet, s["id"])
+    f.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(f, index=False)
+    s["n"] = len(df)
+    s["maj"] = datetime.now().isoformat(timespec="seconds")
+    projet["etapes"]["collecte"]["data"].pop("test", None)  # de vraies réponses remplacent les données de test
+    fusionner(projet)
+
+
+def fusionner(projet):
+    """Base de l'étude = toutes les sources réunies, avec leur nom (colonne « _source ») et des identifiants préfixés
+    pour les sources ajoutées ; l'Indice H&C réunit de même les réponses brutes des sources QuestionPro."""
+    from .. import indice_hc
+    d = projet["etapes"]["collecte"]["data"]
+    morceaux, bruts, options = [], [], []
+    for s in sources(projet):
+        f = chemin_source(projet, s["id"])
+        if not f.exists():
+            continue
+        df = avec_identifiants(pd.read_csv(f, dtype=str, keep_default_na=False))
+        if s.get("prefixe"):
+            df["_id"] = s["prefixe"] + df["_id"].astype(str)
+        df["_source"] = s["libelle"]
+        morceaux.append(df)
+        brut = dossier_sources(projet) / f"{s['id']}_questionpro.json"
+        if brut.exists():
+            b = json.loads(brut.read_text(encoding="utf-8"))
+            options = options or b.get("options_d1", [])
+            bruts += [dict(r, id=s.get("prefixe", "") + str(r["id"])) for r in b.get("reponses", [])]
+    if morceaux:
+        enregistrer(projet, pd.concat(morceaux, ignore_index=True, sort=False).fillna(""))
+    elif sources(projet) == [] and chemin_donnees(projet).exists() and not d.get("test"):
+        chemin_donnees(projet).unlink()  # dernière source retirée : plus de réponses
+    if bruts:
+        indice_hc.chemin_reponses(projet).write_text(json.dumps({"options_d1": options, "reponses": bruts}, ensure_ascii=False), encoding="utf-8")
+    elif not any(s["type"] == "questionpro" for s in sources(projet)) and indice_hc.chemin_reponses(projet).exists():
+        indice_hc.chemin_reponses(projet).unlink()
+    noms = [f"{s['libelle']} ({s.get('n', 0)})" for s in sources(projet)]
+    d["source"] = " + ".join(noms) if noms else ("Données de test simulées" if d.get("test") else "")
+
+
+def importer_fichier(projet, chemin, source=None, nom=""):
     chemin = str(chemin)
     if chemin.lower().endswith((".xlsx", ".xls")):
         df = pd.read_excel(chemin, dtype=str).fillna("")
     else:
         df = pd.read_csv(chemin, dtype=str, sep=None, engine="python", keep_default_na=False)
     df = _nettoyer_colonnes(df)
-    enregistrer(projet, df)
+    s = source or source_pour(projet, "fichier", libelle=nom, identifiant=nom)
+    s["config"]["nom"] = nom or s["config"].get("nom", "")
+    enregistrer_source(projet, s, df)
     return len(df)
 
 
@@ -138,13 +256,16 @@ def resoudre_kobo(serveur, jeton, reference):
                      "(il doit appartenir au compte propriétaire du formulaire).")
 
 
-def importer_kobo(projet, serveur, jeton, asset):
-    """Récupère les soumissions via l'API v2 de KoboToolbox ; renvoie (nombre, serveur, asset UID)."""
+def importer_kobo(projet, serveur, jeton, asset, source=None):
+    """Récupère les soumissions via l'API v2 de KoboToolbox dans une source ; renvoie (nombre, serveur, asset UID)."""
+    lien = asset if str(asset).startswith("http") else ""
     serveur, asset = resoudre_kobo(serveur, jeton, asset)
     res = _kobo_json(f"{serveur.rstrip('/')}/api/v2/assets/{asset}/data.json?limit=30000", jeton)
     df = pd.DataFrame(res.get("results", [])).fillna("").astype(str)  # sans fillna, les champs absents deviendraient « nan »
     df = _nettoyer_colonnes(df)
-    enregistrer(projet, df)
+    s = source or source_pour(projet, "kobo", identifiant=asset)
+    s["config"].update({"serveur": serveur, "asset": asset, "lien": lien or s["config"].get("lien", "")})
+    enregistrer_source(projet, s, df)
     return len(df), serveur, asset
 
 
@@ -307,16 +428,19 @@ def _questions_questionpro(env, cle_api, enquete):
         return json.loads(r.read().decode("utf-8")).get("response") or []
 
 
-def importer_questionpro(projet, quest, env, cle_api, enquete):
+def importer_questionpro(projet, quest, env, cle_api, enquete, source=None):
     from .. import indice_hc
     reponses = _lire_questionpro(env, cle_api, enquete)
     df, ecartees, ignorees = convertir_questionpro(reponses, quest)
-    enregistrer(projet, df)
+    s = source or source_pour(projet, "questionpro", identifiant=str(enquete))
+    s["config"].update({"env": env, "enquete": str(enquete)})
     try:
         # réponses brutes (positions) pour l'Indice H&C, calculé sur la structure réelle de l'enquête en ligne
-        indice_hc.enregistrer_reponses(projet, reponses, _questions_questionpro(env, cle_api, enquete))
+        indice_hc.enregistrer_reponses(projet, reponses, _questions_questionpro(env, cle_api, enquete),
+                                       dossier_sources(projet) / f"{s['id']}_questionpro.json")
     except Exception:  # l'indice reste sur la synchronisation précédente ; le suivi n'en dépend pas
         pass
+    enregistrer_source(projet, s, df)
     return len(df), ecartees, ignorees
 
 
@@ -541,7 +665,17 @@ def tableau_de_bord(projet, quest, ech):
     if refus:
         incidents.append(f"{refus} refus de participation enregistré(s).")
     objectif = projet["fiche"]["taille"]
+    # sources de collecte (plateformes ou comptes) : réponses reçues et valides de chacune
+    par_source = []
+    if "_source" in df:
+        for nom in dict.fromkeys(df["_source"].astype(str)):
+            par_source.append({"source": nom, "recus": int((df["_source"] == nom).sum()),
+                               "valides": int((v["_source"] == nom).sum()) if "_source" in v else 0})
+    if len(par_source) > 1:
+        for x in par_source:
+            x["part"] = round(100 * x["valides"] / n, 1) if n else 0
     return {
+        "par_source": par_source if len(par_source) > 1 else [],
         "maj": datetime.now().isoformat(timespec="seconds"), "reference": ref.isoformat(), "jour_index": idx_ref + 1, "nb_jours": len(jours),
         "objectif": objectif, "realise": n, "taux": round(100 * n / objectif, 1) if objectif else 0,
         "prevu_a_date": par_jour[idx_ref]["cumul_prevu"] if idx_ref >= 0 else 0,
@@ -571,6 +705,9 @@ def generer(projet, precedent=None):
         data["rappels"] = prec["rappels"]  # rappels de contrôle déjà tirés et leurs résultats
     if prec.get("apurement"):
         data["apurement"] = prec["apurement"]  # journal des corrections, recodages, base finale figée
+    for k in ("sources", "test"):
+        if k in prec:
+            data[k] = prec[k]  # sources de collecte (plateformes, comptes, fichiers) et données de test
     return data
 
 

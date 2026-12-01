@@ -104,6 +104,19 @@ Le site de dépôt des candidatures et l'adresse de retour de la liste se règle
    question « Enquêteur » et les champs calculés nom, superviseur et catégorie.
 3. Déployer. Le fichier a été contrôlé avec `pyxform`, le convertisseur utilisé par KoboToolbox.
 
+## Plusieurs sources pour une même enquête
+
+Une enquête peut être collectée sur plusieurs plateformes ou plusieurs comptes (comptes individuels) : dans la fiche, les
+**plateformes de collecte** se cochent (KoboToolbox, QuestionPro, ou les deux : les deux formulaires sont alors produits).
+Dans **Collecte › Données**, chaque formulaire Kobo, enquête QuestionPro ou fichier est une **source**, avec son nom, son
+nombre de réponses, sa dernière synchronisation et sa propre clé (mémorisée sur le poste, jamais affichée). La base de
+l'étude est la somme des sources, avec une colonne « _source » ; les réponses de la première source gardent leur
+identifiant, celles des suivantes reçoivent un préfixe (K2-, Q3-…) pour qu'aucun identifiant ne se répète. La
+resynchronisation automatique passe sur chaque source ; une source en erreur n'empêche pas les autres. Le tableau de bord
+détaille les réponses par source ; l'Indice H&C réunit les réponses de toutes les sources QuestionPro. Une source se
+renomme ou se retire (ses réponses sortent alors de la base). Une étude d'avant les sources multiples est reprise telle
+quelle : sa source unique devient la première de la liste.
+
 ## Synchroniser la collecte avec KoboToolbox
 
 Onglet **Collecte › Données**, carte KoboToolbox : coller le **lien de saisie** du formulaire

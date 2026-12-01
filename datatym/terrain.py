@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 
-from .banque import du_barometre, sont_des_pays
+from .banque import du_barometre, noms_outils, sont_des_pays
 from .charte import DocDatatym, ajouter_texte, chiffres, liste, p, rendre_modele, section, tableau
 from .config import MARINE, auteur_fichiers, charger_parametres
 from .etapes.questionnaire import DUREE_MAX
@@ -34,7 +34,7 @@ def _contexte(projet):
         "signataire": "" if auteur.upper() == "DATATYM" else auteur,
         "pays": sont_des_pays(ech.get("zones") or []),
         "profils": {pr["code"]: pr["libelle"] for pr in quest.get("profils") or []},
-        "outil": "KoboCollect (KoboToolbox)" if fiche.get("outil", "kobo") == "kobo" else "QuestionPro",
+        "outil": noms_outils(fiche, "KoboCollect (KoboToolbox)", "QuestionPro"),
     }
 
 

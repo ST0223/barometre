@@ -4,7 +4,7 @@ import re
 from datetime import date
 
 from .. import deroulement, indice_hc, pretest
-from ..banque import TYPES, du_barometre, sont_des_pays
+from ..banque import TYPES, avec_kobo, avec_questionpro, du_barometre, noms_outils, outils_collecte, sont_des_pays
 from ..charte import liste, p, section, tableau
 from ..outils import aujourdhui, date_fr, fmt_marge, nombre
 
@@ -33,7 +33,7 @@ def construire_docs(projet, data, cadrage, quest, ech):
     qualité, traitement et usage de l'IA, protection des données, limites. Une section reprise d'une note fournie
     (data « sections_importees ») remplace le texte par défaut ; les tableaux calculés (quotas, indicateurs) restent joints."""
     fiche = projet["fiche"]
-    outil = "KoboToolbox (application KoboCollect)" if fiche.get("outil") == "kobo" else "QuestionPro (application hors ligne)"
+    outil = noms_outils(fiche, "KoboToolbox (application KoboCollect)", "QuestionPro (application hors ligne)")
     lib = {pr["code"]: pr["libelle"] for pr in quest["profils"]}
     jours = [date.fromisoformat(j) for j in ech["jours"]]
     n = fiche["taille"]
@@ -120,9 +120,11 @@ def construire_docs(projet, data, cadrage, quest, ech):
         _st("{n}.1 Outil et formulaire"),
         liste([
             f"**Outil :** {outil}, sur smartphone ou tablette, avec saisie hors ligne ; version digitale auto-administrée.",
-            ("**Formulaire :** fichier XLSForm pour KoboToolbox, généré depuis le questionnaire validé." if fiche.get("outil") == "kobo"
-             else "**Formulaire :** fichier d'import pour QuestionPro, généré depuis le questionnaire validé ; chaque enquêteur "
-                  "diffuse le lien portant son identifiant."),
+            "**Formulaire :** " + " ; ".join(x for x in (
+                "fichier XLSForm pour KoboToolbox, généré depuis le questionnaire validé" if avec_kobo(fiche) else "",
+                "fichier d'import pour QuestionPro, généré depuis le questionnaire validé ; chaque enquêteur diffuse le lien "
+                "portant son identifiant" if avec_questionpro(fiche) else "") if x)
+            + (". Les réponses des deux outils sont additionnées dans une même base." if len(outils_collecte(fiche)) > 1 else "."),
             f"**Questionnaire :** {len(quest['sections'])} sections et {len(quest['questions_plates'])} questions ; version terrain "
             f"(environ {math.ceil(max(quest['duree_terrain'].values()))} minutes) et digitale (environ {math.ceil(max(quest['duree_digital'].values()))} minutes)."
             + (f" {len(conditionnelles)} question(s) ne s'affichent qu'en fonction d'une réponse précédente." if conditionnelles else "")

@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from .. import budget, llm
-from ..banque import (DOMAINES, ESPACE_DU_PAYS, TYPES, decouper, slug, definition_auto, indicateurs_par_defaut, poids_profil, profils_concernes,
+from ..banque import (avec_kobo, avec_questionpro, noms_outils, DOMAINES, ESPACE_DU_PAYS, TYPES, decouper, slug, definition_auto, indicateurs_par_defaut, poids_profil, profils_concernes,
                       profils_depuis_cible, resume_champ, sont_des_pays)
 from ..charte import liste, p, section, tableau, chiffres
 from ..outils import date_fr, debut_collecte, fcfa, fmt_marge, nombre, repartir, aujourdhui
@@ -130,7 +130,7 @@ def generer_points(fiche):
     return [
         "Liste définitive des indicateurs et composition de l'indice synthétique.",
         "Répartition de l'échantillon entre zones et profils.",
-        "Outil de collecte retenu (" + ("KoboToolbox" if fiche.get("outil") == "kobo" else "QuestionPro") + ") et mode de passation dominant.",
+        "Outil de collecte retenu (" + noms_outils(fiche) + ") et mode de passation dominant.",
         "Calendrier de restitution et diffusion des résultats.",
     ]
 
@@ -226,7 +226,7 @@ def construire_docs(projet, data):
     lib_profil = {p_["code"]: p_["libelle"] for p_ in profils}
     importees = data.get("sections_importees") or {}
     comm = (fiche.get("commanditaire") or "").strip() or "Commanditaire"
-    outil = "KoboToolbox" if fiche.get("outil") == "kobo" else "QuestionPro"
+    outil = noms_outils(fiche)
 
     lignes_ind = []
     for i in inds:
@@ -278,7 +278,8 @@ def construire_docs(projet, data):
             tableau(["Livrable", "Contenu"], [
                 ["Note de cadrage", "Le présent document, validé avant le questionnaire"],
                 ["Questionnaire", "Versions terrain et digitale, dictionnaire des variables, "
-                                  + ("formulaire XLSForm pour KoboToolbox" if fiche.get("outil") == "kobo" else "fichier d'import QuestionPro")],
+                                  + " et ".join(x for x in ("formulaire XLSForm pour KoboToolbox" if avec_kobo(fiche) else "",
+                                                             "fichier d'import QuestionPro" if avec_questionpro(fiche) else "") if x)],
                 ["Note d'échantillonnage", "Quotas, répartition par enquêteur, calendrier, annonce de recrutement, demande aux RH, formation"],
                 ["Note méthodologique", "Échantillonnage, collecte, précision, indicateurs, contrôle qualité, protection des données, limites"],
                 ["Base de données apurée", "Base finale figée, dictionnaire des variables, journal des corrections"],

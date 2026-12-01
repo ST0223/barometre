@@ -1,7 +1,7 @@
 """Étape 2 — Questionnaire terrain et digital, construit à partir des indicateurs validés du cadrage."""
 import math
 
-from ..banque import (NSP_CODE, code_zone, decouper, du_barometre, modalites, profils_concernes, profils_depuis_cible, slug, sont_des_pays, texte_question)
+from ..banque import (NSP_CODE, code_zone, noms_outils, decouper, du_barometre, modalites, profils_concernes, profils_depuis_cible, slug, sont_des_pays, texte_question)
 from ..charte import p, section, tableau, liste
 from ..outils import aujourdhui
 from ..secteurs import contient_informel, decouper_secteurs
@@ -372,7 +372,7 @@ def _version(projet, data, cadrage, mode):
     noms_ind = {i["id"]: i["libelle"] for i in cadrage.get("indicateurs", [])}
     durees = data["duree_terrain"] if terrain else data["duree_digital"]
     lib = {pr["code"]: pr["libelle"] for pr in data["profils"]}
-    outil = "KoboToolbox" if fiche.get("outil") == "kobo" else "QuestionPro"
+    outil = noms_outils(fiche)
     q_profil = next((q for q in data["questions_plates"] if q["id"] == "id_profil"), None)
     colonnes = ["N°", "Variable", "Question", "Modalités (code = libellé)", "Type", "Condition d'affichage", "Contrôle"]
     largeurs = [0.55, 0.65, 2.6, 2.2, 0.85, 1.6, 1.1]
@@ -497,7 +497,7 @@ def consignes_terrain(data):
 def _version_terrain(projet, data, cadrage):
     """Version enquêteur au format « version longue » : Code | Question | Consigne | Réponses, sauts en clair."""
     fiche = projet["fiche"]
-    outil = "KoboToolbox" if fiche.get("outil") == "kobo" else "QuestionPro"
+    outil = noms_outils(fiche)
     toutes = data["questions_plates"]
     consignes = consignes_terrain(data)
 

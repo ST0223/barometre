@@ -31,6 +31,10 @@ def _projet(slug):
     p = store.charger(slug)
     if not p:
         abort(404)
+    d = p["etapes"]["collecte"].get("data") or {}
+    if d and "sources" not in d:
+        collecte.sources(p)  # étude d'avant les sources multiples : sa source unique devient la première de la liste
+        store.sauver(p)
     return p
 
 
@@ -477,45 +481,61 @@ def importer(slug):
     suffixe = Path(f.filename).suffix.lower()
     if suffixe not in (".csv", ".xlsx", ".xls"):
         return jsonify({"erreur": "Format accepté : CSV ou Excel (export Kobo ou QuestionPro)."}), 400
+    s = collecte.source_pour(p, "fichier", request.form.get("source") or None, request.form.get("libelle") or f.filename, f.filename)
     with tempfile.TemporaryDirectory() as d:
         chemin = Path(d) / f"import{suffixe}"
         f.save(chemin)
-        n = collecte.importer_fichier(p, chemin)
-    p["etapes"]["collecte"]["data"]["source"] = f"Fichier {f.filename}"
-    store.journaliser(p, f"Collecte : {n} soumissions importées depuis {f.filename}.")
+        n = collecte.importer_fichier(p, chemin, s, f.filename)
+    store.journaliser(p, f"Collecte : {n} soumissions importées depuis {f.filename} (source « {s['libelle']} »).")
     moteur.rafraichir_collecte(p)
     return ok(p)
 
 
-def _sync_kobo(p, serveur, jeton, reference):
-    """Télécharge les soumissions Kobo ; renvoie le message du journal, ou lève ErreurChaine."""
+# ------------------------------------------------------------------ clés des sources (comptes individuels)
+def _cle_source(slug, s, saisie=""):
+    """Clé de la source : celle saisie, sinon celle mémorisée pour cette source, sinon la clé générale du poste."""
+    params = charger_parametres()
+    globale = params.get("kobo_jeton" if s["type"] == "kobo" else "questionpro_cle", "")
+    return (saisie or "").strip() or (params.get("cles_sources") or {}).get(f"{slug}/{s['id']}", "") or globale
+
+
+def _memoriser_cle(slug, s, cle):
+    params = charger_parametres()
+    cles = dict(params.get("cles_sources") or {})
+    cles[f"{slug}/{s['id']}"] = cle
+    maj = {"cles_sources": cles}
+    # la première clé de chaque plateforme sert aussi de clé générale (études à une seule source)
+    generale = "kobo_jeton" if s["type"] == "kobo" else "questionpro_cle"
+    if not params.get(generale):
+        maj[generale] = cle
+    enregistrer_parametres(maj)
+
+
+def _sync_kobo(p, s, serveur, jeton, reference):
+    """Télécharge les soumissions Kobo d'une source ; renvoie le message du journal, ou lève ErreurChaine."""
     try:
-        n, serveur, asset = collecte.importer_kobo(p, serveur or "https://kf.kobotoolbox.org", jeton, reference)
+        n, serveur, asset = collecte.importer_kobo(p, serveur or "https://kf.kobotoolbox.org", jeton, reference, s)
     except urllib.error.HTTPError as exc:
         motif = {401: "jeton API refusé", 403: "ce jeton n'a pas accès au formulaire", 404: "formulaire introuvable sur ce serveur"}
-        raise moteur.ErreurChaine(f"KoboToolbox : {motif.get(exc.code, f'erreur {exc.code}')}.")
+        raise moteur.ErreurChaine(f"KoboToolbox ({s['libelle']}) : {motif.get(exc.code, f'erreur {exc.code}')}.")
     except ValueError as exc:
-        raise moteur.ErreurChaine(str(exc))
+        raise moteur.ErreurChaine(f"{s['libelle']} : {exc}")
     except Exception as exc:
-        raise moteur.ErreurChaine(f"Connexion à KoboToolbox impossible : {exc}")
-    d = p["etapes"]["collecte"]["data"]
-    d["source"] = "API KoboToolbox"
-    d["kobo"] = {"serveur": serveur, "asset": asset, "lien": reference if str(reference).startswith("http") else (d.get("kobo") or {}).get("lien", "")}
-    return f"Collecte : {n} soumissions synchronisées depuis KoboToolbox."
+        raise moteur.ErreurChaine(f"Connexion à KoboToolbox impossible ({s['libelle']}) : {exc}")
+    p["etapes"]["collecte"]["data"]["kobo"] = dict(s["config"])  # dernier formulaire utilisé : préremplit le formulaire d'ajout
+    return f"Collecte : {n} soumissions synchronisées depuis KoboToolbox (source « {s['libelle']} »)."
 
 
-def _sync_questionpro(p, env, cle, enquete):
+def _sync_questionpro(p, s, env, cle, enquete):
     try:
-        n, ecartees, ignorees = collecte.importer_questionpro(p, p["etapes"]["questionnaire"]["data"], env, cle, enquete)
+        n, ecartees, ignorees = collecte.importer_questionpro(p, p["etapes"]["questionnaire"]["data"], env, cle, enquete, s)
     except urllib.error.HTTPError as exc:
         motif = {401: "clé API refusée", 403: "accès refusé à cette enquête", 404: "enquête introuvable (vérifiez l'identifiant et le centre de données)"}
-        raise moteur.ErreurChaine(f"QuestionPro : {motif.get(exc.code, f'erreur {exc.code}')}.")
+        raise moteur.ErreurChaine(f"QuestionPro ({s['libelle']}) : {motif.get(exc.code, f'erreur {exc.code}')}.")
     except Exception as exc:
-        raise moteur.ErreurChaine(f"Connexion à QuestionPro impossible : {exc}")
-    d = p["etapes"]["collecte"]["data"]
-    d["source"] = "API QuestionPro"
-    d["questionpro"] = {"env": env, "enquete": enquete}
-    message = f"Collecte : {n} réponses complétées synchronisées depuis QuestionPro"
+        raise moteur.ErreurChaine(f"Connexion à QuestionPro impossible ({s['libelle']}) : {exc}")
+    p["etapes"]["collecte"]["data"]["questionpro"] = dict(s["config"])
+    message = f"Collecte : {n} réponses complétées synchronisées depuis QuestionPro (source « {s['libelle']} »)"
     if ecartees:
         message += f", {ecartees} incomplètes écartées"
     if ignorees:
@@ -528,12 +548,16 @@ def kobo(slug):
     p = _projet(slug)
     _etat_collecte(p)
     c = request.get_json(force=True)
-    jeton = (c.get("jeton") or "").strip() or charger_parametres().get("kobo_jeton", "")
-    if not (jeton and c.get("asset")):
-        return jsonify({"erreur": "Le lien du formulaire (ou son identifiant) et le jeton API Kobo sont requis."}), 400
-    store.journaliser(p, _sync_kobo(p, c.get("serveur"), jeton, c["asset"]))
-    if c.get("memoriser", True) and c.get("jeton"):
-        enregistrer_parametres({"kobo_jeton": jeton})
+    s = collecte.source_pour(p, "kobo", c.get("source") or None, c.get("libelle"), (c.get("asset") or "").strip() or None)
+    reference = (c.get("asset") or "").strip() or s["config"].get("lien") or s["config"].get("asset", "")
+    jeton = _cle_source(slug, s, c.get("jeton"))
+    if not (jeton and reference):
+        if not s.get("n"):
+            collecte.sources(p).remove(s)
+        return jsonify({"erreur": "Le lien du formulaire (ou son identifiant) et le jeton API Kobo de ce compte sont requis."}), 400
+    store.journaliser(p, _sync_kobo(p, s, c.get("serveur") or s["config"].get("serveur"), jeton, reference))
+    if c.get("memoriser", True) and (c.get("jeton") or "").strip():
+        _memoriser_cle(slug, s, jeton)
     moteur.rafraichir_collecte(p)
     return ok(p)
 
@@ -550,19 +574,54 @@ def questionpro(slug):
     _etat_collecte(p)
     c = request.get_json(force=True)
     env, enquete = (c.get("env") or "com").strip(), str(c.get("enquete") or "").strip()
-    if not enquete.isdigit():
+    if enquete and not enquete.isdigit():
         # adresse de l'éditeur (…surveyID=13825453) : on en tire le numéro ; un lien de réponse (…/t/…) ne le contient pas
         trouve = re.search(r"(?:survey_?id=|/surveys/)(\d+)", enquete, re.I)
         if not trouve:
             return jsonify({"erreur": "Saisissez le numéro de l'enquête QuestionPro (ex. 13825453), pas le lien de réponse : "
                                       "il apparaît dans l'adresse de l'enquête ouverte en édition (surveyID=…)."}), 400
         enquete = trouve.group(1)
-    cle = (c.get("cle") or "").strip() or charger_parametres().get("questionpro_cle", "")
+    s = collecte.source_pour(p, "questionpro", c.get("source") or None, c.get("libelle"), enquete or None)
+    enquete = enquete or s["config"].get("enquete", "")
+    env = (c.get("env") or s["config"].get("env") or "com").strip()
+    cle = _cle_source(slug, s, c.get("cle"))
     if not (cle and enquete):
-        return jsonify({"erreur": "Clé API et identifiant de l'enquête QuestionPro sont requis."}), 400
-    store.journaliser(p, _sync_questionpro(p, env, cle, enquete))
-    if c.get("memoriser", True) and c.get("cle"):
-        enregistrer_parametres({"questionpro_cle": cle})
+        if not s.get("n"):
+            collecte.sources(p).remove(s)
+        return jsonify({"erreur": "Clé API de ce compte et identifiant de l'enquête QuestionPro sont requis."}), 400
+    store.journaliser(p, _sync_questionpro(p, s, env, cle, enquete))
+    if c.get("memoriser", True) and (c.get("cle") or "").strip():
+        _memoriser_cle(slug, s, cle)
+    moteur.rafraichir_collecte(p)
+    return ok(p)
+
+
+@app.put("/api/projets/<slug>/collecte/sources/<sid>")
+def renommer_source(slug, sid):
+    p = _projet(slug)
+    s = next((x for x in collecte.sources(p) if x["id"] == sid), None)
+    if s is None:
+        abort(404)
+    libelle = str(request.get_json(force=True).get("libelle") or "").strip()
+    if libelle:
+        s["libelle"] = libelle[:60]
+        collecte.fusionner(p)
+        moteur.rafraichir_collecte(p)
+    return ok(p)
+
+
+@app.delete("/api/projets/<slug>/collecte/sources/<sid>")
+def retirer_source(slug, sid):
+    p = _projet(slug)
+    try:
+        s = collecte.retirer_source(p, sid)
+    except ValueError as exc:
+        return jsonify({"erreur": str(exc)}), 404
+    params = charger_parametres()
+    cles = dict(params.get("cles_sources") or {})
+    if cles.pop(f"{slug}/{sid}", None) is not None:
+        enregistrer_parametres({"cles_sources": cles})
+    store.journaliser(p, f"Collecte : source « {s['libelle']} » retirée ({s.get('n', 0)} réponses).")
     moteur.rafraichir_collecte(p)
     return ok(p)
 
@@ -574,6 +633,7 @@ def simuler(slug):
     taux = float(request.get_json(force=True).get("taux", 1))
     n = collecte.simuler(p, p["etapes"]["questionnaire"]["data"], p["etapes"]["echantillonnage"]["data"], taux=taux)
     p["etapes"]["collecte"]["data"]["source"] = "Données de test simulées"
+    p["etapes"]["collecte"]["data"]["test"] = True  # la prochaine synchronisation d'une source les remplace
     store.journaliser(p, f"Collecte : {n} soumissions de test générées ({int(taux * 100)} % du calendrier).")
     moteur.rafraichir_collecte(p)
     return ok(p)
@@ -581,15 +641,30 @@ def simuler(slug):
 
 @app.post("/api/projets/<slug>/collecte/actualiser")
 def actualiser(slug):
-    """Retélécharge les soumissions depuis la plateforme de collecte (jeton mémorisé), puis recalcule le tableau de bord."""
+    """Retélécharge les soumissions de chaque source (clé mémorisée), puis recalcule le tableau de bord ;
+    une source en erreur n'empêche pas les autres d'être synchronisées."""
     p = _projet(slug)
     _etat_collecte(p)
-    d, params = p["etapes"]["collecte"]["data"], charger_parametres()
-    if d.get("source") == "API KoboToolbox" and d.get("kobo", {}).get("asset") and params.get("kobo_jeton"):
-        store.journaliser(p, _sync_kobo(p, d["kobo"].get("serveur"), params["kobo_jeton"], d["kobo"]["asset"]))
-    elif d.get("source") == "API QuestionPro" and d.get("questionpro", {}).get("enquete") and params.get("questionpro_cle"):
-        q = d["questionpro"]
-        store.journaliser(p, _sync_questionpro(p, q.get("env", "com"), params["questionpro_cle"], q["enquete"]))
+    d = p["etapes"]["collecte"]["data"]
+    erreurs, faites = [], 0
+    for s in list(collecte.sources(p)) if not d.get("test") else []:
+        if s["type"] == "fichier":
+            continue
+        cle = _cle_source(slug, s)
+        cfg = s["config"]
+        try:
+            if s["type"] == "kobo" and cle and (cfg.get("asset") or cfg.get("lien")):
+                store.journaliser(p, _sync_kobo(p, s, cfg.get("serveur"), cle, cfg.get("asset") or cfg.get("lien")))
+                faites += 1
+            elif s["type"] == "questionpro" and cle and cfg.get("enquete"):
+                store.journaliser(p, _sync_questionpro(p, s, cfg.get("env", "com"), cle, cfg["enquete"]))
+                faites += 1
+        except moteur.ErreurChaine as exc:
+            erreurs.append(str(exc))
+    if erreurs and not faites:
+        raise moteur.ErreurChaine(" ".join(erreurs))
+    if erreurs:
+        store.journaliser(p, "Synchronisation partielle : " + " ".join(erreurs))
     moteur.rafraichir_collecte(p)
     return ok(p)
 
@@ -603,6 +678,8 @@ def lire_parametres():
     p["cle_definie"] = bool(cle)
     # les jetons de collecte ne quittent jamais le serveur : seule leur présence est signalée
     p["kobo_jeton_defini"], p["questionpro_cle_definie"] = bool(p.pop("kobo_jeton", "")), bool(p.pop("questionpro_cle", ""))
+    # clés propres aux sources (comptes individuels) : seulement leur présence, par « étude/source »
+    p["cles_sources_definies"] = sorted(k for k, v in (p.pop("cles_sources", {}) or {}).items() if v)
     p["couts_unitaires"] = budget.couts_reference()
     return jsonify(p)
 

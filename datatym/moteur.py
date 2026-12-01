@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from . import apurement, budget, equipe, formulaires, formation, paiement, pretest, rappels, store, terrain
-from .banque import decouper, nom_court, profils_depuis_cible, sont_des_pays
+from .banque import avec_kobo, avec_questionpro, decouper, nom_court, profils_depuis_cible, sont_des_pays
 from .charte import rendre_modele
 from .etapes import cadrage, collecte, echantillonnage, methodologie, questionnaire, rapport, suivi
 from .outils import aujourdhui, nombre, propre
@@ -169,7 +169,7 @@ def exporter(projet, cle):
     def ajout(nom_affiche, nom_fichier, doc=None):
         fichiers.append({"nom": nom_affiche, "fichier": nom_fichier, "type": Path(nom_fichier).suffix[1:], "doc": doc})
 
-    kobo = projet["fiche"].get("outil", "kobo") == "kobo"
+    kobo, qp = avec_kobo(projet["fiche"]), avec_questionpro(projet["fiche"])
     mod = MODULES[cle]
     for nom, (code, affiche) in getattr(mod, "DOCS", {}).items():
         if nom in e["docs"]:
@@ -202,7 +202,7 @@ def exporter(projet, cle):
         provisoire = out / formulaires.FICHIER_ENQUETEURS
         if provisoire.exists() and not ech.get("equipe_rh"):
             provisoire.unlink()  # ancienne liste provisoire (Enq1, Enq2…)
-        if not kobo:
+        if qp:
             f = store.nom_fichier(projet, "Import_QuestionPro", v, "txt")
             formulaires.questionpro(out / f, e["data"])
             ajout("Fichier d'import QuestionPro", f)

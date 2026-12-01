@@ -45,8 +45,9 @@ def chemin_reponses(projet):
     return dossier(projet["slug"]) / "donnees" / "questionpro_reponses.json"
 
 
-def enregistrer_reponses(projet, reponses, questions):
-    """Positions des réponses par code de question (ex. {"b1": [1], "c1": [2, 3], "d8_1": [2]}) et options de d1."""
+def enregistrer_reponses(projet, reponses, questions, chemin=None):
+    """Positions des réponses par code de question (ex. {"b1": [1], "c1": [2, 3], "d8_1": [2]}) et options de d1.
+    chemin : fichier propre à une source de collecte (les sources sont ensuite réunies par la collecte)."""
     d1 = next((q for q in questions if str(q.get("code") or "").lower() == "d1"), {})
     options_d1 = [re.sub(r"<[^>]+>", "", str(a.get("text") or "")).strip() for a in d1.get("answers") or d1.get("answerList") or []]
     lignes = []
@@ -59,7 +60,7 @@ def enregistrer_reponses(projet, reponses, questions):
             if c and ords:
                 codes[c] = ords
         lignes.append({"id": str(r.get("responseID", "")), "codes": codes})
-    f = chemin_reponses(projet)
+    f = chemin or chemin_reponses(projet)
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({"options_d1": options_d1, "reponses": lignes}, ensure_ascii=False), encoding="utf-8")
 

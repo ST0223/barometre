@@ -14,7 +14,7 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Emu, Pt
 
-from .banque import nom_barometre, sont_des_pays
+from .banque import avec_kobo, nom_barometre, noms_outils, sont_des_pays
 from .etapes.questionnaire import consignes_terrain
 from .outils import MOIS, date_fr
 from .config import auteur_fichiers
@@ -160,8 +160,8 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
     fiche = projet["fiche"]
     nom = nom_barometre(fiche["theme"])
     d = Deck(f"{nom} · Formation des enquêteurs")
-    kobo = fiche.get("outil", "kobo") == "kobo"
-    outil = "KoboToolbox (KoboCollect)" if kobo else "QuestionPro"
+    kobo = avec_kobo(fiche)
+    outil = noms_outils(fiche, "KoboToolbox (KoboCollect)", "QuestionPro")
     jours = [date.fromisoformat(j) for j in ech["jours"]]
     profils = quest["profils"]
     lib = {pr["code"]: pr["libelle"] for pr in profils}
@@ -181,7 +181,7 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
     s = d.contenu("Programme de la formation")
     modules = [("L'étude", "Objectif, cible, chiffres clés"), ("Qui interroger", "Profils et éligibilité du répondant"),
                ("Le questionnaire", "Deux versions, règles de passation"), ("Section par section", f"Les questions de A à {derniere}"),
-               ("L'outil et les quotas", f"{'KoboToolbox' if kobo else 'QuestionPro'}, objectifs, contrôle qualité"),
+               ("L'outil et les quotas", f"{noms_outils(fiche)}, objectifs, contrôle qualité"),
                ("Points de vigilance", "Sauts, réponses exclusives, mise en pratique")]
     for i, (t, st) in enumerate(modules):
         x, y = 0.6 + (i % 3) * 4.1, 1.55 + (i // 3) * 2.6

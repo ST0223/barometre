@@ -114,6 +114,34 @@ def profils_depuis_cible(cible):
     return profils
 
 
+OUTILS_COLLECTE = {"kobo": "KoboToolbox", "questionpro": "QuestionPro"}
+
+
+def outils_collecte(fiche):
+    """Outils de collecte cochés dans la fiche (« outils »), le premier étant l'outil principal (« outil »)."""
+    l = fiche.get("outils")
+    if isinstance(l, str):
+        l = [x.strip() for x in l.split(",")]
+    l = [x for x in (l or []) if x in OUTILS_COLLECTE]
+    if not l:
+        l = [fiche.get("outil")] if fiche.get("outil") in OUTILS_COLLECTE else ["kobo"]
+    return list(dict.fromkeys(l))
+
+
+def avec_kobo(fiche):
+    return "kobo" in outils_collecte(fiche)
+
+
+def avec_questionpro(fiche):
+    return "questionpro" in outils_collecte(fiche)
+
+
+def noms_outils(fiche, kobo="KoboToolbox", questionpro="QuestionPro"):
+    """« KoboToolbox », « QuestionPro » ou « KoboToolbox et QuestionPro » (libellés ajustables)."""
+    noms = {"kobo": kobo, "questionpro": questionpro}
+    return " et ".join(noms[o] for o in outils_collecte(fiche))
+
+
 def poids_profil(profil):
     """Poids d'un profil dans l'échantillon, fixé au cadrage (ex. 70 / 20 / 10) ; 1 si non renseigné ou invalide."""
     try:

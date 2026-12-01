@@ -20,7 +20,7 @@ ETAPES = [
 CLES = [c for c, _ in ETAPES]
 
 CHAMPS_FICHE = ["theme", "objectif", "cible", "zones", "secteur", "taille", "duree", "cout",
-                "commanditaire", "date_debut", "outil", "pays"]
+                "commanditaire", "date_debut", "outil", "outils", "pays"]
 
 
 def maintenant():
@@ -48,7 +48,10 @@ def nettoyer_fiche(fiche):
         f["cout"] = int(float(str(f["cout"]).replace(" ", "").replace(",", "."))) if str(f["cout"]).strip() else None
     except ValueError:
         f["cout"] = None
-    f["outil"] = f["outil"] if f["outil"] in ("kobo", "questionpro") else "kobo"
+    # outils de collecte cochés (un ou plusieurs) ; « outil » reste l'outil principal, le premier coché
+    from .banque import outils_collecte
+    f["outils"] = outils_collecte({"outils": fiche.get("outils"), "outil": f["outil"]})
+    f["outil"] = f["outils"][0]
     f["date_debut"] = str(f["date_debut"] or "").strip()
     return f
 

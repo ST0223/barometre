@@ -269,12 +269,19 @@ function formFiche(f = {}) {
       </div>`).join("")}
     <div class="champ"><label for="f-date_debut">Début de la collecte <span class="ex">facultatif</span></label>
       <input class="saisie" type="date" id="f-date_debut" value="${esc(f.date_debut || "")}"></div>
-    <div class="champ"><label for="f-outil">Outil de collecte prioritaire</label>
-      <select class="saisie" id="f-outil"><option value="kobo" ${f.outil !== "questionpro" ? "selected" : ""}>KoboToolbox</option><option value="questionpro" ${f.outil === "questionpro" ? "selected" : ""}>QuestionPro</option></select></div>
+    <div class="champ"><label>Plateformes de collecte <span class="ex">une ou plusieurs ; leurs réponses s'additionnent</span></label>
+      <div class="choix-outils">${[["kobo", "KoboToolbox"], ["questionpro", "QuestionPro"]].map(([v, l]) => `<label class="bascule"><input type="checkbox" data-f-outil="${v}" ${(f.outils || [f.outil || "kobo"]).includes(v) ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
   </div>`;
 }
 
-const lireFiche = () => Object.fromEntries([...CHAMPS.map((c) => c[0]), "date_debut", "outil"].map((k) => [k, $(`#f-${k}`).value]));
+const lireFiche = () => {
+  const f = Object.fromEntries([...CHAMPS.map((c) => c[0]), "date_debut"].map((k) => [k, $(`#f-${k}`).value]));
+  // plateformes cochées, dans l'ordre affiché ; la première est l'outil principal
+  f.outils = [...document.querySelectorAll("[data-f-outil]")].filter((c) => c.checked).map((c) => c.dataset.fOutil);
+  if (!f.outils.length) f.outils = ["kobo"];
+  f.outil = f.outils[0];
+  return f;
+};
 
 // ------------------------------------------------------------------ projet
 function vueProjet(entree = true) {
@@ -616,12 +623,23 @@ function panneauEtape(cle) {
   suiviAuto(cle);
 }
 
+// sources de collecte d'une étude : plusieurs plateformes ou comptes, additionnés dans une même base
+const TYPES_SOURCE = { kobo: ["KoboToolbox", "K", "kobo"], questionpro: ["QuestionPro", "QP", "qp"], fichier: ["Fichier", "", "fic"] };
+const sourcesCollecte = (d) => (d && d.sources) || [];
+function cleSourceConnue(s) {
+  const p = S.params || {};
+  return (p.cles_sources_definies || []).includes(`${S.projet.slug}/${s.id}`)
+    || (s.type === "kobo" ? !!p.kobo_jeton_defini : s.type === "questionpro" ? !!p.questionpro_cle_definie : false);
+}
+const sourcesApi = (d) => sourcesCollecte(d).filter((s) => s.type !== "fichier");
+const synchroAuto = (d) => !(d || {}).test && sourcesApi(d).some(cleSourceConnue);
+
 /** Note de suivi : reprend les nouvelles soumissions toutes les 5 minutes, comme le tableau de bord de la collecte. */
 function suiviAuto(cle) {
   clearInterval(S.minuterieSuivi);
   const c = S.projet.etapes.collecte;
   const d = c.data || {};
-  const auto = (d.source === "API KoboToolbox" && S.params.kobo_jeton_defini) || (d.source === "API QuestionPro" && S.params.questionpro_cle_definie);
+  const auto = synchroAuto(d);
   if (cle !== "suivi" || !auto || c.statut !== "valide" || !S.projet.etapes.suivi.data) return;
   const slug = S.projet.slug;
   const tirer = async () => {
@@ -1543,45 +1561,72 @@ function editeurRapport(z, e) {
 // ------------------------------------------------------------------ collecte
 function ongletImport(z, e) {
   const d = e.data;
+  const liste = sourcesCollecte(d);
+  const slug = S.projet.slug;
+  const outils = S.projet.fiche.outils || [S.projet.fiche.outil || "kobo"];
+  const ident = (s) => (s.type === "kobo" ? s.config.lien || s.config.asset : s.type === "questionpro" ? `enquête ${s.config.enquete} (${s.config.env || "com"})` : s.config.nom) || "";
+  // formulaire d'ajout prérempli avec un formulaire déjà connu de l'étude mais pas encore branché comme source
+  const deja = (type, id) => liste.some((s) => s.type === type && id && [s.config.asset, s.config.lien, s.config.enquete].includes(id));
+  const kobo0 = d.kobo && !deja("kobo", d.kobo.asset) && !deja("kobo", d.kobo.lien) ? d.kobo : {};
+  const qp0 = d.questionpro && !deja("questionpro", d.questionpro.enquete) ? d.questionpro : {};
   z.className = "carte-corps";
   z.innerHTML = `
-    ${d.source ? `<div class="bandeau succes">${ico("check")}<div>Source actuelle : <b>${esc(d.source)}</b>${d.stats ? ` — ${d.stats.brut} formulaires reçus, ${d.stats.realise} valides.` : ""}</div></div>` : ""}
+    ${d.test ? `<div class="bandeau alerte">${ico("alert")}<div><b>Données de test simulées</b> : la prochaine synchronisation d'une source les remplace par les vraies réponses.</div></div>` : ""}
+    <div class="lib" style="margin-bottom:6px">Sources de la collecte ${liste.length ? `<span class="ex">${liste.length} source${liste.length > 1 ? "s" : ""}, additionnées dans une même base</span>` : ""}</div>
+    ${liste.length ? `<div class="liste-sources">${liste.map((s) => {
+      const [nom, logo, cls] = TYPES_SOURCE[s.type] || ["Source", "", "fic"];
+      const cle = s.type === "fichier" ? "" : cleSourceConnue(s) ? `<span class="tag">${ico("lock")} clé mémorisée</span>` : `<span class="tag manuel">clé à saisir</span>`;
+      return `<div class="src-ligne" data-src="${esc(s.id)}">
+        <span class="source-logo ${cls}">${logo || ico("upload")}</span>
+        <div class="src-info"><input class="saisie petite src-nom" data-src-nom="${esc(s.id)}" value="${esc(s.libelle)}" aria-label="Nom de la source">
+          <small>${esc(nom)} · ${esc(ident(s))}${s.prefixe ? ` · identifiants préfixés « ${esc(s.prefixe)} »` : ""}</small></div>
+        <div class="src-chiffres"><b>${nf(s.n || 0, 0)}</b><small>réponses${s.maj ? ` · ${heureFr(s.maj)}` : ""}</small></div>
+        <div class="src-actions">${cle}
+          ${s.type === "fichier" ? "" : `<input class="saisie petite" type="password" data-src-cle="${esc(s.id)}" placeholder="${cleSourceConnue(s) ? "Nouvelle clé (facultatif)" : s.type === "kobo" ? "Jeton API de ce compte" : "Clé API de ce compte"}">
+          <button class="btn btn-petit" data-src-sync="${esc(s.id)}">${ico("refresh")} Synchroniser</button>`}
+          <button class="btn btn-fantome btn-petit btn-danger" data-src-suppr="${esc(s.id)}" title="Retirer cette source et ses réponses de la base">${ico("trash")}</button></div>
+      </div>`;
+    }).join("")}</div>` : `<p class="aide" style="margin:0 0 12px">Aucune source pour l'instant. Ajoutez la ou les plateformes de collecte de l'enquête : leurs réponses sont additionnées.</p>`}
+    <div class="lib" style="margin:18px 0 6px">${liste.length ? "Ajouter une source" : "Brancher une source"} <span class="ex">un formulaire, une enquête ou un fichier par source ; chaque compte garde sa propre clé</span></div>
     <div class="sources">
       ${(() => {
         const kobo = `<div class="source" data-outil-source="kobo"><div class="source-tete"><span class="source-logo kobo">K</span><div><b>KoboToolbox</b><small>Synchronisation par l'API v2</small></div></div>
-          <input class="saisie petite" id="k-serveur" value="${esc((d.kobo || {}).serveur || "https://kf.kobotoolbox.org")}" placeholder="Serveur">
-          <input class="saisie petite" id="k-asset" value="${esc((d.kobo || {}).lien || (d.kobo || {}).asset || "")}" placeholder="Lien du formulaire (ee.kobotoolbox.org/x/…) ou asset UID">
-          <input class="saisie petite" id="k-jeton" type="password" placeholder="${S.params.kobo_jeton_defini ? "Jeton mémorisé sur ce poste (laisser vide)" : "Jeton API"}">
-          <label class="bascule" style="font-size:12.5px"><input type="checkbox" id="k-memo" checked> Mémoriser le jeton sur ce poste</label>
+          <input class="saisie petite" id="k-nom" placeholder="Nom de la source, ex. Kobo — compte d'Awa">
+          <input class="saisie petite" id="k-serveur" value="${esc(kobo0.serveur || "https://kf.kobotoolbox.org")}" placeholder="Serveur">
+          <input class="saisie petite" id="k-asset" value="${esc(kobo0.lien || kobo0.asset || "")}" placeholder="Lien du formulaire (ee.kobotoolbox.org/x/…) ou asset UID">
+          <input class="saisie petite" id="k-jeton" type="password" placeholder="Jeton API du compte qui possède le formulaire">
+          <label class="bascule" style="font-size:12.5px"><input type="checkbox" id="k-memo" checked> Mémoriser le jeton de cette source sur ce poste</label>
           <small class="aide">Jeton : sur Kobo, menu du compte › <b>Paramètres du compte › Sécurité › Clé API</b>.</small>
-          <button class="btn btn-petit" id="k-sync">${ico("refresh")} Synchroniser</button></div>`;
+          <button class="btn btn-petit" id="k-sync">${ico("plus")} Ajouter et synchroniser</button></div>`;
         const qp = `<div class="source" data-outil-source="questionpro"><div class="source-tete"><span class="source-logo qp">QP</span><div><b>QuestionPro</b><small>Synchronisation par l'API v2</small></div></div>
-          <div style="display:flex;gap:8px"><input class="saisie petite" id="q-enquete" value="${esc((d.questionpro || {}).enquete || "")}" placeholder="Identifiant de l'enquête, ex. 13825453">
-            <input class="saisie petite" id="q-env" list="dl-env" style="width:76px" value="${esc((d.questionpro || {}).env || "com")}" title="Centre de données : com, eu, ca…"></div>
+          <input class="saisie petite" id="q-nom" placeholder="Nom de la source, ex. QuestionPro — compte de Sounkalo">
+          <div style="display:flex;gap:8px"><input class="saisie petite" id="q-enquete" value="${esc(qp0.enquete || "")}" placeholder="Identifiant de l'enquête, ex. 13825453">
+            <input class="saisie petite" id="q-env" list="dl-env" style="width:76px" value="${esc(qp0.env || "com")}" title="Centre de données : com, eu, ca…"></div>
           <small class="aide">Le numéro de l'enquête, pas le lien de réponse (…/t/…) : il apparaît dans QuestionPro, dans l'adresse de l'enquête ouverte en édition (<code>surveyID=…</code>).</small>
           <datalist id="dl-env"><option value="com"><option value="eu"><option value="ca"></datalist>
-          <input class="saisie petite" id="q-cle" type="password" placeholder="${S.params.questionpro_cle_definie ? "Clé mémorisée sur ce poste (laisser vide)" : "Clé API"}">
-          <label class="bascule" style="font-size:12.5px"><input type="checkbox" id="q-memo" checked> Mémoriser la clé sur ce poste</label>
-          <button class="btn btn-petit" id="q-sync">${ico("refresh")} Synchroniser</button>
-          <small class="aide">Enquêteur : partagez le lien avec <code>?custom1=</code> suivi de son identifiant (<code>ENQML01</code>…, ou <code>enq1</code>… sans liste des RH) pour le suivi par enquêteur.</small></div>`;
+          <input class="saisie petite" id="q-cle" type="password" placeholder="Clé API du compte qui possède l'enquête">
+          <label class="bascule" style="font-size:12.5px"><input type="checkbox" id="q-memo" checked> Mémoriser la clé de cette source sur ce poste</label>
+          <button class="btn btn-petit" id="q-sync">${ico("plus")} Ajouter et synchroniser</button>
+          <small class="aide">Enquêteur : partagez le lien avec <code>?custom1=</code> suivi de son identifiant (<code>ENQML01</code>…) pour le suivi par enquêteur.</small></div>`;
         const fichier = `<div class="source"><div class="source-tete"><span class="source-logo fic">${ico("upload")}</span><div><b>Fichier d'export</b><small>CSV ou Excel, Kobo ou QuestionPro</small></div></div>
-          <label class="depot" id="depot"><div style="font-weight:600">Déposer un fichier</div><div class="aide" style="font-size:12px">ou cliquer pour choisir</div>
+          <input class="saisie petite" id="f-nom" placeholder="Nom de la source (par défaut, le nom du fichier)">
+          <label class="depot" id="depot"><div style="font-weight:600">Déposer un fichier</div><div class="aide" style="font-size:12px">ou cliquer pour choisir ; un fichier du même nom remplace la source existante</div>
           <input type="file" id="fic" accept=".csv,.xlsx,.xls" hidden></label></div>`;
-        return S.projet.fiche.outil === "questionpro" ? qp + kobo + fichier : kobo + qp + fichier;
+        const blocs = { kobo, questionpro: qp };
+        return [...outils.map((o) => blocs[o]), ...Object.keys(blocs).filter((o) => !outils.includes(o)).map((o) => blocs[o]), fichier].join("");
       })()}
     </div>
     <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--bord)">
       <div class="lib" style="margin-bottom:4px">Tester la chaîne avec des données simulées</div>
-      <p class="aide" style="margin:0 0 10px">Génère des soumissions cohérentes avec les quotas et le questionnaire, pour vérifier le tableau de bord, la note de suivi et le rapport avant le terrain.</p>
+      <p class="aide" style="margin:0 0 10px">Génère des soumissions cohérentes avec les quotas et le questionnaire, pour vérifier le tableau de bord, la note de suivi et le rapport avant le terrain. Les sources restent branchées : leur prochaine synchronisation remplace ces données.</p>
       <div class="actions"><button class="btn btn-petit" data-sim="0.3">Collecte à 30 %</button><button class="btn btn-petit" data-sim="0.6">Collecte à 60 %</button><button class="btn btn-petit" data-sim="1">Collecte terminée</button></div>
     </div>`;
-  const slug = S.projet.slug;
+  const fini = (r, msg) => { chargerParams(); S.onglet = "tableau"; majProjet(r, msg); };
   const envoyer = (fichier) => occupe($("#depot"), async () => {
     const f = new FormData();
     f.append("fichier", fichier);
-    const r = await api("POST", `/api/projets/${slug}/collecte/import`, undefined, f);
-    S.onglet = "tableau";
-    majProjet(r, "Soumissions importées.");
+    if ($("#f-nom").value.trim()) f.append("libelle", $("#f-nom").value.trim());
+    fini(await api("POST", `/api/projets/${slug}/collecte/import`, undefined, f), "Soumissions importées et ajoutées à la base.");
   });
   $("#fic").onchange = (ev) => ev.target.files[0] && envoyer(ev.target.files[0]);
   const dep = $("#depot");
@@ -1589,17 +1634,30 @@ function ongletImport(z, e) {
   dep.ondragleave = () => dep.classList.remove("survol");
   dep.ondrop = (ev) => { ev.preventDefault(); dep.classList.remove("survol"); ev.dataTransfer.files[0] && envoyer(ev.dataTransfer.files[0]); };
   $("#q-sync").onclick = (ev) => occupe(ev.currentTarget, async () => {
-    const r = await api("POST", `/api/projets/${slug}/collecte/questionpro`, { enquete: $("#q-enquete").value, env: $("#q-env").value, cle: $("#q-cle").value, memoriser: $("#q-memo").checked });
-    chargerParams();
-    S.onglet = "tableau";
-    majProjet(r, "Synchronisation QuestionPro réussie.");
+    fini(await api("POST", `/api/projets/${slug}/collecte/questionpro`, { libelle: $("#q-nom").value, enquete: $("#q-enquete").value, env: $("#q-env").value,
+      cle: $("#q-cle").value, memoriser: $("#q-memo").checked }), "Source QuestionPro ajoutée et synchronisée.");
   });
   $("#k-sync").onclick = (ev) => occupe(ev.currentTarget, async () => {
-    const r = await api("POST", `/api/projets/${slug}/collecte/kobo`, { serveur: $("#k-serveur").value, asset: $("#k-asset").value, jeton: $("#k-jeton").value, memoriser: $("#k-memo").checked });
-    chargerParams();
-    S.onglet = "tableau";
-    majProjet(r, "Synchronisation KoboToolbox réussie.");
+    fini(await api("POST", `/api/projets/${slug}/collecte/kobo`, { libelle: $("#k-nom").value, serveur: $("#k-serveur").value, asset: $("#k-asset").value,
+      jeton: $("#k-jeton").value, memoriser: $("#k-memo").checked }), "Source KoboToolbox ajoutée et synchronisée.");
   });
+  // sources existantes : synchroniser (avec une nouvelle clé si besoin), renommer, retirer
+  z.querySelectorAll("[data-src-sync]").forEach((b) => (b.onclick = () => occupe(b, async () => {
+    const s = liste.find((x) => x.id === b.dataset.srcSync);
+    const cle = (z.querySelector(`[data-src-cle="${s.id}"]`) || {}).value || "";
+    const corps = s.type === "kobo" ? { source: s.id, jeton: cle, memoriser: true } : { source: s.id, cle, memoriser: true };
+    fini(await api("POST", `/api/projets/${slug}/collecte/${s.type}`, corps), `Source « ${s.libelle} » synchronisée.`);
+  })));
+  z.querySelectorAll("[data-src-nom]").forEach((i) => (i.onchange = async () => {
+    try { majProjet(await api("PUT", `/api/projets/${slug}/collecte/sources/${i.dataset.srcNom}`, { libelle: i.value }), "Source renommée."); }
+    catch (err) { toast(err.message, "erreur"); }
+  }));
+  z.querySelectorAll("[data-src-suppr]").forEach((b) => (b.onclick = async () => {
+    const s = liste.find((x) => x.id === b.dataset.srcSuppr);
+    if (!(await confirmer(`Retirer la source « ${s.libelle} » ?`, `Ses ${s.n || 0} réponses sortent de la base de l'étude. Les autres sources ne changent pas ; la source pourra être rebranchée plus tard.`, "Retirer", "btn-danger"))) return;
+    try { majProjet(await api("DELETE", `/api/projets/${slug}/collecte/sources/${s.id}`), "Source retirée de la base."); }
+    catch (err) { toast(err.message, "erreur"); }
+  }));
   z.querySelectorAll("[data-sim]").forEach((b) => (b.onclick = () => occupe(b, async () => {
     const r = await api("POST", `/api/projets/${slug}/collecte/simuler`, { taux: Number(b.dataset.sim) });
     S.onglet = "tableau";
@@ -1615,8 +1673,9 @@ function ongletTableau(z, e) {
     $("#vers-import").onclick = () => { S.onglet = "import"; panneauEtape("collecte"); };
     return;
   }
-  const api_ = ["API KoboToolbox", "API QuestionPro"].includes(e.data.source);
-  const auto = (e.data.source === "API KoboToolbox" && S.params.kobo_jeton_defini) || (e.data.source === "API QuestionPro" && S.params.questionpro_cle_definie);
+  const api_ = sourcesApi(e.data).length > 0 && !e.data.test;
+  const auto = synchroAuto(e.data);
+  const nbSources = sourcesCollecte(e.data).length;
   const ecart = s.realise - s.prevu_a_date;
   const coul = (t) => (t >= 100 ? "#0E9F6E" : t >= 75 ? "#5AAEE8" : t >= 40 ? "#F5C26B" : "#F2A07B");
   const barre = (lbl, r, obj, prevu) => {
@@ -1633,7 +1692,8 @@ function ongletTableau(z, e) {
   z.innerHTML = `
     ${s.donnees_perimees || (s.donnees_perimees == null && absentes.length >= Math.max(3, 0.1 * (s.nb_variables || 0))) ? `<div class="bandeau alerte">${ico("alert")}<div><b>Ces données ont été collectées avec une version antérieure du questionnaire</b> (avant un changement de thème ou d'indicateurs) : les réponses ne correspondent plus aux questions actuelles. Réimportez les données du formulaire à jour, ou régénérez les données de test, avant la note de suivi et le rapport.</div></div>` : ""}
     <div class="aide" style="margin-bottom:12px;font-size:12.5px">Situation au ${dateFr(s.reference)} · jour ${s.jour_index} sur ${s.nb_jours} · dernière synchronisation ${heureFr(s.maj)}
-      ${api_ ? `· <b>${esc(e.data.source)}</b>${auto ? " · resynchronisation automatique toutes les 5 minutes" : " · mémorisez le jeton pour la resynchronisation automatique"}` : ""}
+      ${nbSources ? `· <b>${nbSources > 1 ? `${nbSources} sources additionnées` : esc(sourcesCollecte(e.data)[0].libelle)}</b>` : e.data.test ? "· <b>données de test</b>" : ""}
+      ${api_ ? (auto ? " · resynchronisation automatique toutes les 5 minutes" : " · mémorisez la clé de chaque source pour la resynchronisation automatique") : ""}
       <button class="btn btn-fantome btn-petit" id="maj-tb">${ico("refresh")} ${api_ ? "Synchroniser maintenant" : "Recalculer"}</button>
       <label class="bascule" style="display:inline-flex;margin-left:6px" title="Activé : réponses hors cible et entretiens trop rapides écartés"><input type="checkbox" id="tb-qc" ${qc ? "checked" : ""} ${e.statut === "valide" ? "disabled" : ""}> Contrôle qualité</label></div>
     <div class="kpis-tb kpis-5">
@@ -1643,6 +1703,8 @@ function ongletTableau(z, e) {
       <div class="carte kpi"><div class="t">Taux de validité</div><div class="v" data-compte="${s.taux_completion}" data-dec="1" data-suffixe=" %">0</div><div class="s">${s.realise} valides sur ${s.brut} reçus</div></div>
       <div class="carte kpi"><div class="t">Durée médiane</div><div class="v" ${s.duree_mediane != null ? `data-compte="${s.duree_mediane}" data-dec="1" data-suffixe=" min"` : ""}>–</div><div class="s">plafond 15 min</div></div>
     </div>
+    ${(s.par_source || []).length ? `<div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>Par source de collecte</h3><span class="aide" style="font-size:11.5px">valides / reçus ; part des valides</span></div>
+      <div class="carte-corps barres">${s.par_source.map((x) => `<div class="barre-l"><span class="lbl" title="${esc(x.source)}">${esc(x.source)}</span><span class="piste"><i class="ok" style="width:${Math.min(100, x.part || 0)}%"></i></span><span class="chf">${x.valides} / ${x.recus} · ${nf(x.part || 0, 0)} %</span></div>`).join("")}</div></div>` : ""}
     <div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>Avancement cumulé</h3>
       <div class="legende-graph"><span><i style="background:var(--encre)"></i>Prévu</span><span><i style="background:var(--bleu)"></i>Réalisé</span></div></div>
       <div class="carte-corps">${graphCumul(s)}</div></div>

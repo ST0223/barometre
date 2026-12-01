@@ -42,6 +42,8 @@ PARAMS_DEFAUT = {
     # jetons des plateformes de collecte, conservés sur ce poste uniquement (parametres.json est exclu de Git)
     "kobo_jeton": "",
     "questionpro_cle": "",
+    # clé propre à chaque source de collecte (comptes individuels) : {"<étude>/<source>": clé} ; jamais renvoyée au navigateur
+    "cles_sources": {},
     # coûts unitaires de référence de Datatym (FCFA) ; vide : valeurs par défaut de budget.py
     "couts_unitaires": [],
 }

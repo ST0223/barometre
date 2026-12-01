@@ -409,6 +409,11 @@ input[type="range"]::-webkit-slider-thumb:active { transform: scale(1.2); cursor
 .outil b { display: block; font-family: var(--titre); font-size: 15px; color: var(--encre-a); }
 .outil span { font-size: 12.5px; color: var(--texte-2); }
 .outil.actif { border-color: var(--bleu); background: var(--bleu-50); box-shadow: 0 8px 20px rgba(0, 135, 224, .15); transform: translateY(-2px); }
+/* plateformes de collecte : cases à cocher (une ou plusieurs) */
+label.outil { display: flex; gap: 12px; align-items: flex-start; }
+label.outil input[type=checkbox] { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--bleu); flex: none; cursor: pointer; }
+label.outil .outil-txt { display: flex; flex-direction: column; gap: 2px; }
+.choix-outils { display: flex; gap: 18px; flex-wrap: wrap; padding: 8px 0; }
 .saisie-unite { position: relative; }
 .saisie-unite span { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--texte-3); font-weight: 600; }
 .recap { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; border-radius: 14px; overflow: hidden; background: var(--glace); }
