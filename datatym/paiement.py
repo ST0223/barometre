@@ -1,5 +1,7 @@
-"""État de paiement des enquêteurs en fin de collecte : questionnaires validés × tarif, plus les forfaits journaliers
-du budget (transport, communication) pour chaque jour travaillé, avec le moyen et le numéro de paiement donnés par les RH.
+"""État de paiement des enquêteurs en fin de collecte : questionnaires validés × tarif (rémunération et dotation), plus
+les forfaits journaliers du budget (transport, communication) pour chaque jour travaillé, avec le moyen et le numéro de
+paiement donnés par les RH. Seuls les collecteurs sous contrat sont payés : ceux du plan le sont par défaut, un collecteur
+connu seulement par le nom saisi dans l'outil de collecte l'est quand il est coché « sous contrat » à la note de suivi.
 """
 import math
 
@@ -21,8 +23,11 @@ def calculer(projet):
     b = ech.get("budget") or {}
     u = {c["cle"]: c["valeur"] for c in b.get("couts") or []}
     postes = {l["cle"] for l in b.get("lignes") or []}
-    tarif = u.get("remu_questionnaire", 0) if "remu_questionnaire" in postes else 0
+    remu = u.get("remu_questionnaire", 0) if "remu_questionnaire" in postes else 0
+    dotation = u.get("dotation_questionnaire", 0) if "dotation_questionnaire" in postes else 0
+    tarif = remu + dotation
     forfait = sum(u.get(k, 0) for k in ("transport_jour", "communication_jour") if k in postes)
+    contrats = (projet["etapes"]["suivi"].get("data") or {}).get("contrats") or {}
 
     df = collecte.lire(projet)
     par_code, jours_code = {}, {}
@@ -37,19 +42,40 @@ def calculer(projet):
             if "start" in v:
                 dates = v["start"].map(collecte._date)
                 jours_code = pd.DataFrame({"c": codes, "d": dates}).dropna().groupby("c")["d"].nunique().to_dict()
+    def ligne(cle, nom, prenom, pays, role, nb, jours, contact, contrat_defaut):
+        contrat = bool(contrats.get(cle, contrat_defaut))
+        paye = (lambda x: x) if contrat else (lambda x: 0)
+        return {"id": cle, "nom": nom, "prenom": prenom, "pays": pays, "role": role, "sous_contrat": contrat,
+                "valides": nb, "tarif": tarif, "remu": paye(nb * remu), "dotation": paye(nb * dotation), "montant_q": paye(nb * tarif),
+                "jours": jours, "forfait": forfait, "montant_j": paye(jours * forfait), "total": paye(nb * tarif + jours * forfait),
+                "moyen": contact.get("paiement", ""), "numero": contact.get("num_paiement") or contact.get("telephone", "")}
+
     lignes = []
-    for m, role in [(m, "Titulaire") for m in ech["enqueteurs"]] + [(r, "Réserve") for r in ech.get("reserves") or []]:
-        c = m.get("contact") or {}
-        nb = int(par_code.get(m["code"].lower(), 0))
-        jours = int(jours_code.get(m["code"].lower(), 0))
-        if role == "Réserve" and not nb:
-            continue  # réserve jamais mobilisée : rien à payer
-        lignes.append({
-            "id": m["code"], "nom": c.get("nom") or m["nom"], "prenom": c.get("prenom", ""), "pays": m["zone"], "role": role,
-            "valides": nb, "tarif": tarif, "montant_q": nb * tarif, "jours": jours, "forfait": forfait, "montant_j": jours * forfait,
-            "total": nb * tarif + jours * forfait, "moyen": c.get("paiement", ""), "numero": c.get("num_paiement") or c.get("telephone", ""),
-        })
-    return {"lignes": lignes, "tarif": tarif, "forfait": forfait, "total": sum(l["total"] for l in lignes),
+    plan = {m["code"].lower() for m in ech["enqueteurs"] + (ech.get("reserves") or [])}
+    if any(k in plan for k in par_code):
+        # collecteurs du plan (identifiants attribués à l'import de la liste des RH) : sous contrat par défaut
+        for m, role in [(m, "Titulaire") for m in ech["enqueteurs"]] + [(r, "Réserve") for r in ech.get("reserves") or []]:
+            c = m.get("contact") or {}
+            nb = int(par_code.get(m["code"].lower(), 0))
+            if role == "Réserve" and not nb:
+                continue  # réserve jamais mobilisée : rien à payer
+            lignes.append(ligne(m["code"].lower(), c.get("nom") or m["nom"], c.get("prenom", ""), m["zone"], role, nb,
+                                int(jours_code.get(m["code"].lower(), 0)), c, True))
+    else:
+        # collecteurs connus par le nom saisi dans l'outil : à cocher « sous contrat » un par un
+        noms = {}
+        if df is not None and not df.empty:
+            col = "enqueteur" if "enqueteur" in df else collecte.variables_cles(quest)[0]
+            if col in df:
+                for x in df[col].fillna("").astype(str).str.strip():
+                    noms.setdefault(x.lower(), x)
+        for cle, nb in sorted(par_code.items(), key=lambda kv: (-kv[1], kv[0])):
+            if not cle:
+                continue  # questionnaires sans collecteur renseigné : personne à payer
+            lignes.append(ligne(cle, noms.get(cle, cle), "", "", "Collecteur", int(nb), int(jours_code.get(cle, 0)), {}, False))
+    sans_collecteur = int(par_code.get("", 0))
+    return {"lignes": lignes, "tarif": tarif, "remu": remu, "dotation": dotation, "forfait": forfait,
+            "total": sum(l["total"] for l in lignes), "sans_collecteur": sans_collecteur,
             "a_completer": [l["id"] for l in lignes if l["total"] and not (l["moyen"] and l["numero"])]}
 
 
@@ -63,7 +89,7 @@ def situation(projet):
         return None
     h = b["hypotheses"]
     jour = max(min(s["jour_index"], s["nb_jours"]), 0)          # jours de collecte écoulés
-    valides = s["realise"]
+    valides = s.get("valides", s["realise"])  # validés au contrôle qualité (les retenus comprennent ceux à vérifier)
     commencee, finie = jour > 0, jour >= s["nb_jours"]
     rapport_fait = projet["etapes"]["rapport"]["statut"] == "valide"
     # jours réellement travaillés par enquêteur quand les réponses portent son identifiant, sinon équipe complète × jours écoulés
@@ -75,8 +101,11 @@ def situation(projet):
     lignes = []
     for l in b["lignes"]:
         cle, u, prevu = l["cle"], l["unitaire"], l["montant"]
-        if cle == "remu_questionnaire":
-            engage, base = valides * u, f"{valides} questionnaires validés × {fcfa(u)} (payés en fin de collecte)"
+        if cle in ("remu_questionnaire", "dotation_questionnaire"):
+            # questionnaires validés des seuls collecteurs sous contrat, quand l'état de paiement est connu
+            nb = sum(x["valides"] for x in etat["lignes"] if x["sous_contrat"]) if etat else valides
+            engage = nb * u
+            base = f"{nb} questionnaires validés{' de collecteurs sous contrat' if etat else ''} × {fcfa(u)} (payés en fin de collecte)"
         elif cle in ("transport_jour", "communication_jour"):
             engage, base = jours_trav * u, f"{jours_trav} jours d'enquêteur travaillés × {fcfa(u)}"
         elif cle in ("formation_enqueteur", "formation_zone"):
@@ -95,9 +124,9 @@ def situation(projet):
     imp = b["imprevus"]
     lignes.append({"cle": "imprevus", "poste": "Imprévus", "prevu": imp, "engage": 0, "reste": imp, "base": "provision non utilisée"})
     engage = sum(l["engage"] for l in lignes)
-    a_payer = sum(l["engage"] for l in lignes if l["cle"] in ("remu_questionnaire", "transport_jour", "communication_jour"))
+    a_payer = sum(l["engage"] for l in lignes if l["cle"] in ("remu_questionnaire", "dotation_questionnaire", "transport_jour", "communication_jour"))
     # projection en fin de collecte au rythme actuel : les forfaits journaliers courent jusqu'au bout, la rémunération suit les validés
-    tarif = next((l["unitaire"] for l in b["lignes"] if l["cle"] == "remu_questionnaire"), 0)
+    tarif = sum(l["unitaire"] for l in b["lignes"] if l["cle"] in ("remu_questionnaire", "dotation_questionnaire"))
     proj_valides = min(s["objectif"], round(valides / jour * s["nb_jours"])) if jour and not finie else valides
     proj_total = b["total"] - (s["objectif"] - proj_valides) * tarif * (1 + b["taux_imprevus"] / 100)
     return {"lignes": lignes, "budget": b["total"], "engage": engage, "reste": b["total"] - engage,
@@ -117,22 +146,28 @@ def xlsx(chemin, projet):
     wb = Workbook()
     ws = wb.active
     ws.title = "État de paiement"
-    cols = ["ID", "Nom", "Prénom", "Pays", "Rôle", "Questionnaires validés", "Tarif (FCFA)", "Montant questionnaires",
-            "Jours travaillés", "Forfait par jour", "Montant forfaits", "Total à payer (FCFA)", "Moyen de paiement", "Numéro de paiement"]
-    rangs = [[l["id"], l["nom"], l["prenom"], l["pays"], l["role"], l["valides"], l["tarif"], l["montant_q"],
-              l["jours"], l["forfait"], l["montant_j"], l["total"], l["moyen"] or "À compléter", l["numero"] or "À compléter"]
+    cols = ["ID", "Nom", "Prénom", "Pays", "Rôle", "Sous contrat", "Questionnaires validés", "Rémunération", "Dotation",
+            "Montant questionnaires", "Jours travaillés", "Forfait par jour", "Montant forfaits", "Total à payer (FCFA)",
+            "Moyen de paiement", "Numéro de paiement"]
+    rangs = [[l["id"], l["nom"], l["prenom"], l["pays"], l["role"], "Oui" if l["sous_contrat"] else "Non", l["valides"], l["remu"], l["dotation"],
+              l["montant_q"], l["jours"], l["forfait"], l["montant_j"], l["total"],
+              (l["moyen"] or "À compléter") if l["sous_contrat"] else "", (l["numero"] or "À compléter") if l["sous_contrat"] else ""]
              for l in etat["lignes"]]
-    tot = ["Total", "", "", "", "", sum(l["valides"] for l in etat["lignes"]), "", sum(l["montant_q"] for l in etat["lignes"]),
-           sum(l["jours"] for l in etat["lignes"]), "", sum(l["montant_j"] for l in etat["lignes"]), etat["total"], "", ""]
-    _feuille(ws, cols, rangs + [tot], {"Nom": 18, "Prénom": 16, "Pays": 16, "Moyen de paiement": 18, "Numéro de paiement": 20})
+    L = etat["lignes"]
+    tot = ["Total", "", "", "", "", sum(1 for l in L if l["sous_contrat"]), sum(l["valides"] for l in L), sum(l["remu"] for l in L),
+           sum(l["dotation"] for l in L), sum(l["montant_q"] for l in L), sum(l["jours"] for l in L), "", sum(l["montant_j"] for l in L),
+           etat["total"], "", ""]
+    _feuille(ws, cols, rangs + [tot], {"Nom": 22, "Prénom": 16, "Pays": 16, "Moyen de paiement": 18, "Numéro de paiement": 20})
     for c in ws[ws.max_row]:
         c.font = Font(bold=True)
-    for row in ws.iter_rows(min_row=2, min_col=6, max_col=12):
+    for row in ws.iter_rows(min_row=2, min_col=7, max_col=14):
         for c in row:
             c.number_format = "# ##0"
     ws2 = wb.create_sheet("Règles")
     _feuille(ws2, ["Règle", "Détail"], [
-        ["Questionnaires", "Seuls les questionnaires validés au contrôle qualité sont payés."],
+        ["Questionnaires", f"Seuls les questionnaires validés au contrôle qualité sont payés : {fcfa(etat['remu'])} de rémunération"
+                           + (f" et {fcfa(etat['dotation'])} de dotation" if etat["dotation"] else "") + " par questionnaire."],
+        ["Contrat", "Seuls les collecteurs sous contrat sont payés ; les autres figurent pour information, à 0."],
         ["Forfaits", "Transport et communication : par jour avec au moins un questionnaire validé (si ces postes figurent au budget)."],
         ["Réserves", "Une réserve n'apparaît que si elle a été mobilisée (au moins un questionnaire validé)."],
         ["Paiement", "Mobile Money ou virement, sur le moyen et le numéro transmis par les RH."],

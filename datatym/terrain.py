@@ -26,7 +26,7 @@ def _contexte(projet):
     auteur = auteur_fichiers()
     return {
         "fiche": fiche, "quest": quest, "ech": ech, "hyp": hyp, "jours": jours,
-        "tarif": u.get("remu_questionnaire", 0) if "remu_questionnaire" in postes else 0,
+        "tarif": sum(u.get(k, 0) for k in ("remu_questionnaire", "dotation_questionnaire") if k in postes),  # rémunération et dotation
         "forfaits": [(l, u.get(k, 0)) for k, l in (("transport_jour", "transport"), ("communication_jour", "communication")) if k in postes and u.get(k)],
         # durée annoncée au répondant : celle du message de consentement (plafonnée comme lui)
         "minutes": math.ceil(min(max((quest.get("duree_terrain") or {0: 0}).values()) or 0, DUREE_MAX)),

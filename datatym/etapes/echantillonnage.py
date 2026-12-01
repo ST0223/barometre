@@ -360,7 +360,9 @@ def construire_docs(projet, data, quest):
     postes = {l["cle"] for l in data["budget"]["lignes"]}
     remu = (u.get("remu_questionnaire") or {}).get("valeur")
     par_jour = [(u[k]["libelle"].split(" (")[0].lower(), u[k]["valeur"]) for k in ("transport_jour", "communication_jour") if k in postes and u.get(k)]
-    paie = [f"Tarif : **{fcfa(remu)} par questionnaire validé** ; un questionnaire écarté au contrôle qualité n'est pas payé."] if remu and "remu_questionnaire" in postes else []
+    dot = (u.get("dotation_questionnaire") or {}).get("valeur") if "dotation_questionnaire" in postes else 0
+    paie = [f"Tarif : **{fcfa(remu)} par questionnaire validé**" + (f", plus **{fcfa(dot)} de dotation**" if dot else "")
+            + " ; un questionnaire écarté au contrôle qualité n'est pas payé, et seuls les collecteurs sous contrat sont payés."] if remu and "remu_questionnaire" in postes else []
     paie += [f"Forfait de {' et '.join(f'{l} ({fcfa(v)})' for l, v in par_jour)} par jour de collecte effectivement travaillé."] if par_jour else []
     paie += ["Paiement par Mobile Money (ou virement) à la fin de la collecte, sur le moyen et le numéro indiqués dans la liste.",
              "Les réserves sont rémunérées aux mêmes conditions, seulement si elles remplacent un enquêteur."]

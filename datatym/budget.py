@@ -12,6 +12,8 @@ from .outils import debut_collecte, jours_collecte
 # Coûts unitaires de référence (FCFA), modifiables dans Paramètres puis étude par étude
 COUTS_DEFAUT = [
     {"cle": "remu_questionnaire", "libelle": "Rémunération des enquêteurs", "unite": "questionnaire validé", "valeur": 2500},
+    # dotation versée en plus au collecteur sous contrat pour chaque questionnaire validé (0 : pas de dotation)
+    {"cle": "dotation_questionnaire", "libelle": "Dotation des enquêteurs", "unite": "questionnaire validé", "valeur": 0},
     {"cle": "transport_jour", "libelle": "Transport des enquêteurs", "unite": "enquêteur et jour", "valeur": 3000},
     {"cle": "communication_jour", "libelle": "Communication (crédit et données)", "unite": "enquêteur et jour", "valeur": 1000},
     {"cle": "formation_enqueteur", "libelle": "Per diem de formation", "unite": "enquêteur et jour de formation", "valeur": 10000},
@@ -84,6 +86,7 @@ def calculer(n, n_enq, n_jours, n_zones, couts, hypotheses, n_reserves=0):
 
     lignes = [
         ligne("remu_questionnaire", "questionnaires validés", n, u["remu_questionnaire"]),
+        ligne("dotation_questionnaire", "questionnaires validés", n, u["dotation_questionnaire"]),
         ligne("transport_jour", f"{n_enq} enquêteurs × {n_jours} jours"
               + (f" × {h['coef_deplacement']:.2f}".replace(".", ",") if h["coef_deplacement"] != 1 else ""),
               ej, u["transport_jour"] * h["coef_deplacement"]),
@@ -98,7 +101,8 @@ def calculer(n, n_enq, n_jours, n_zones, couts, hypotheses, n_reserves=0):
     ] + [ligne(c["cle"], "forfait", 1, c["valeur"], False) for c in grille if c.get("perso")]
     actif = {c["cle"]: c["actif"] for c in grille}
     hors = (POSTES_FORMATION_PRESENTIEL if h["formation"] == "en_ligne" else ()) + (POSTES_SUPERVISION_TERRAIN if h["supervision"] == "distance" else ())
-    lignes = [l for l in lignes if actif.get(l["cle"], True) and l["cle"] not in hors]
+    lignes = [l for l in lignes if actif.get(l["cle"], True) and l["cle"] not in hors
+              and not (l["cle"] == "dotation_questionnaire" and not l["unitaire"])]
     sous_total = sum(l["montant"] for l in lignes)
     imprevus = sous_total * h["imprevus"] / 100
     total = sous_total + imprevus
@@ -160,7 +164,7 @@ def bilan(budget, depenses, stats):
     # retenus = validés + à vérifier ; anciennes statistiques : valides + écartés (rapides, hors cible)
     brut_utile = st["realise"] if "valides" in st else valides + (st.get("rapides") or 0) + (st.get("hors_cible") or 0)
     ecartes = brut_utile - valides
-    terrain_reel = sum(l["reel"] for l in saisis if l["terrain"] and l["cle"] != "remu_questionnaire")
+    terrain_reel = sum(l["reel"] for l in saisis if l["terrain"] and l["cle"] not in ("remu_questionnaire", "dotation_questionnaire"))
     return {
         "lignes": lignes, "saisi": True, "complet": complet,
         "prevu": budget["total"], "prevu_saisis": prevu_saisis, "reel": reel, "ecart": reel - prevu_saisis,

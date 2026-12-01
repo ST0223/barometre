@@ -1471,8 +1471,21 @@ function editeurBilan(z) {
     z.innerHTML = `<div class="bandeau info">${ico("info")}<div>Aucun budget de collecte : mettez à jour l'étape Échantillonnage pour le calculer.</div></div>`;
     return;
   }
-  if (!S.travail) S.travail = clone({ depenses: S.projet.etapes.suivi.data.depenses || {} });
+  if (!S.travail) S.travail = clone({ depenses: S.projet.etapes.suivi.data.depenses || {}, contrats: S.projet.etapes.suivi.data.contrats || {} });
   const D = S.travail.depenses;
+  const C = S.travail.contrats || (S.travail.contrats = {});
+  const paie = S.projet.etapes.suivi.paiement;
+  const sousContrat = (l) => (C[l.id] !== undefined ? !!C[l.id] : l.sous_contrat);
+  const du = (l) => (sousContrat(l) ? l.valides * paie.tarif + l.jours * paie.forfait : 0);
+  const blocPaie = paie && paie.lignes.length ? `
+    <div class="lib" style="margin:4px 0 6px">Collecteurs à payer <span class="ex">seuls les collecteurs sous contrat sont payés : ${nf(paie.remu)} FCFA${paie.dotation ? ` + ${nf(paie.dotation)} FCFA de dotation` : ""} par questionnaire validé${paie.forfait ? `, ${nf(paie.forfait)} FCFA par jour travaillé` : ""}</span></div>
+    <div class="grille-tab" style="margin-bottom:8px"><table><thead><tr><th>Collecteur</th><th style="text-align:center">Sous contrat</th><th style="text-align:right">Validés</th><th style="text-align:right">À payer (FCFA)</th></tr></thead><tbody>
+      ${paie.lignes.map((l) => `<tr><td><b>${esc(l.nom)}</b>${l.pays ? ` <span class="aide">${esc(l.pays)}</span>` : ""}</td>
+        <td style="text-align:center"><input type="checkbox" data-contrat="${esc(l.id)}" ${sousContrat(l) ? "checked" : ""}></td>
+        <td style="text-align:right">${l.valides}</td><td style="text-align:right" data-du="${esc(l.id)}"></td></tr>`).join("")}
+      <tr><td><b>Total</b> <span class="aide" id="paie-nb"></span></td><td></td><td style="text-align:right"><b>${paie.lignes.reduce((a, l) => a + l.valides, 0)}</b></td><td style="text-align:right"><b id="paie-total"></b></td></tr>
+    </tbody></table></div>
+    ${paie.sans_collecteur ? `<p class="aide" style="margin:0 0 14px">${paie.sans_collecteur} questionnaire(s) validé(s) sans collecteur renseigné : personne à payer.</p>` : ""}` : "";
   const postes = [...b.lignes, { cle: "imprevus", poste: "Imprévus", montant: b.imprevus }];
   const saisi = (c) => D[c] !== undefined && D[c] !== "";
   const sit = S.projet.etapes.suivi.situation;
@@ -1495,7 +1508,8 @@ function editeurBilan(z) {
     <div class="bandeau info">${ico("info")}<div>Saisissez les dépenses réellement engagées, poste par poste. Le bilan financier de la note de suivi compare le réalisé au budget de collecte ; un poste laissé vide n'entre pas dans le calcul.</div></div>
     <div class="actions" style="margin:0 0 12px;align-items:center;gap:12px;flex-wrap:wrap">
       <a class="btn" href="/api/projets/${S.projet.slug}/paiements">${ico("download")} État de paiement des enquêteurs (Excel)</a>
-      <span class="aide" style="font-size:12.5px">Questionnaires validés × tarif, forfaits par jour travaillé, moyen et numéro de paiement de chaque enquêteur</span></div>
+      <span class="aide" style="font-size:12.5px">Questionnaires validés × tarif, forfaits par jour travaillé, moyen et numéro de paiement de chaque enquêteur sous contrat (enregistrez avant de télécharger)</span></div>
+    ${blocPaie}
     <div class="grille-tab"><table><thead><tr><th>Poste</th><th>Prévu</th><th>Réalisé (FCFA)</th><th>Écart</th></tr></thead><tbody>
       ${postes.map((p) => `<tr><td>${esc(p.poste)}</td><td>${nf(p.montant)} FCFA</td>
         <td><input class="saisie petite" style="width:130px" type="number" min="0" step="1000" data-dep="${p.cle}" value="${D[p.cle] ?? ""}" placeholder="non saisi"></td>
@@ -1511,6 +1525,18 @@ function editeurBilan(z) {
       c.style.color = e > 0 ? "var(--rouge)" : "var(--vert)";
     });
     $("#dep-total").textContent = `${nf(postes.reduce((a, p) => a + (saisi(p.cle) ? Number(D[p.cle]) : 0), 0))} FCFA`;
+    if (paie && paie.lignes.length) {
+      paie.lignes.forEach((l) => { z.querySelector(`[data-du="${CSS.escape(l.id)}"]`).textContent = sousContrat(l) ? nf(du(l)) : "non payé"; });
+      $("#paie-total").textContent = nf(paie.lignes.reduce((a, l) => a + du(l), 0));
+      $("#paie-nb").textContent = `${paie.lignes.filter(sousContrat).length} sous contrat sur ${paie.lignes.length}`;
+    }
+  };
+  z.onchange = (ev) => {
+    const t = ev.target;
+    if (!t.dataset.contrat) return;
+    S.sale = true;
+    C[t.dataset.contrat] = t.checked;
+    peindre();
   };
   z.oninput = (ev) => {
     const t = ev.target;
@@ -1520,7 +1546,7 @@ function editeurBilan(z) {
     peindre();
   };
   peindre();
-  piedEnregistrer(z, "suivi", () => ({ depenses: D }), "Enregistrer et mettre à jour la note de suivi");
+  piedEnregistrer(z, "suivi", () => ({ depenses: D, contrats: C }), "Enregistrer et mettre à jour la note de suivi");
 }
 
 
@@ -1774,7 +1800,7 @@ function ongletTableau(z, e) {
           ${qc && s.hors_cible && s.valides == null ? `<p class="aide" style="margin:6px 0 0;font-size:12px">${s.hors_cible} réponse(s) hors cible (autre fonction ou entreprise sous le seuil), non comptées.</p>` : ""}</div></div>
     </div>
     ${(s.par_collecteur || []).length ? `<div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>Collecteurs</h3><span class="aide" style="font-size:11.5px">tels qu'enregistrés dans les réponses</span></div>
-      <div class="carte-corps"><div class="grille-tab"><table><thead><tr><th>Collecteur</th><th style="text-align:right">${qc ? "Valides" : "Renseignés"}</th><th style="text-align:right">Reçus</th>${qc ? '<th style="text-align:right">Écartés</th>' : ""}<th>Pays principaux</th><th>Dernier envoi</th></tr></thead><tbody>
+      <div class="carte-corps"><div class="grille-tab"><table><thead><tr><th>Collecteur</th><th style="text-align:right">${qc ? (s.valides != null ? "Retenus" : "Valides") : "Renseignés"}</th><th style="text-align:right">Reçus</th>${qc ? '<th style="text-align:right">Écartés</th>' : ""}<th>Pays principaux</th><th>Dernier envoi</th></tr></thead><tbody>
         ${s.par_collecteur.map((c) => `<tr><td><b>${esc(c.nom)}</b></td><td style="text-align:right">${c.valides}</td><td style="text-align:right">${c.recus}</td>${qc ? `<td style="text-align:right">${c.ecartes || "–"}</td>` : ""}<td>${esc(c.pays.join(", ")) || "–"}</td><td>${c.dernier ? dateFr(c.dernier) : "–"}</td></tr>`).join("")}
       </tbody></table></div></div></div>` : ""}
     <div class="grille-tb">

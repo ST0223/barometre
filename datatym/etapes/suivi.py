@@ -25,6 +25,8 @@ def generer(projet, precedent=None):
         "recommandations": garder("recommandations"),
         # dépenses réelles par poste du budget de collecte, saisies à la clôture
         "depenses": prec.get("depenses") or {},
+        # collecteurs sous contrat (seuls payés) : identifiant ou nom saisi dans l'outil → oui / non
+        "contrats": prec.get("contrats") or {},
     }
 
 

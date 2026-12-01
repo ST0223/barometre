@@ -56,6 +56,7 @@ def vue(projet):
     if (_data(projet, "collecte") or {}).get("stats") and (_data(projet, "echantillonnage") or {}).get("budget"):
         try:
             v["etapes"]["suivi"]["situation"] = paiement.situation(projet)
+            v["etapes"]["suivi"]["paiement"] = paiement.calculer(projet)  # collecteurs à cocher « sous contrat »
         except Exception:  # estimation indicative : son échec ne doit pas bloquer l'affichage de l'étude
             logging.exception("Situation financière")
     # note de suivi produite avant les textes tirés des données : anciens textes standard présentés comme automatiques
@@ -412,7 +413,7 @@ def maj_data(projet, cle, maj):
             d["controle_qualite"] = bool(maj["controle_qualite"])
             d["stats"] = collecte.tableau_de_bord(projet, _data(projet, "questionnaire"), _data(projet, "echantillonnage"))
     elif cle == "suivi":
-        d.update({k: v for k, v in maj.items() if k in ("observations", "recommandations", "depenses")})
+        d.update({k: v for k, v in maj.items() if k in ("observations", "recommandations", "depenses", "contrats")})
     elif cle == "rapport":
         d.update({k: v for k, v in maj.items() if k in ("titre", "sous_titre")})
     _marquer_aval(projet, cle)
