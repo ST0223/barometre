@@ -118,14 +118,15 @@ def analyser(projet, s):
         part_hc = 100 * s["hors_cible"] / s["brut"]
         if part_hc >= 10:
             obs.append(f"{s['hors_cible']} réponses hors cible ({nombre(part_hc, 0)} % des questionnaires reçus) : "
-                       "des répondants ne correspondent pas au profil visé.")
+                       "des répondants ne correspondent pas au profil visé" + (", à vérifier à l'apurement." if "valides" in s else "."))
             reco.append("Rappeler les critères d'éligibilité aux enquêteurs et placer les questions de filtrage dès le début du questionnaire.")
         part_ref = 100 * s["refus"] / s["brut"]
         if part_ref >= 10:
             obs.append(f"{s['refus']} refus de participation ({nombre(part_ref, 0)} % des contacts enregistrés).")
             reco.append("Retravailler le message d'introduction et rappeler la confidentialité des réponses dès le premier contact.")
         if s["rapides"]:
-            obs.append(f"{_pluriel(s['rapides'], 'entretien anormalement court écarté', 'entretiens anormalement courts écartés')} au contrôle qualité.")
+            obs.append(f"{_pluriel(s['rapides'], 'entretien anormalement court', 'entretiens anormalement courts')} "
+                       + ("à vérifier au contrôle qualité." if "valides" in s else "écarté(s) au contrôle qualité."))
             reco.append("Vérifier par rappel les enquêteurs concernés par les entretiens trop courts.")
     duree = s.get("duree_mediane")
     estimee = max((quest.get("duree_terrain") or {}).values() or [0])
@@ -196,10 +197,11 @@ def _par_source(s):
     lignes.append(["**Total**", f"**{nombre(sum(x['recus'] for x in sources), 0)}**", f"**{nombre(sum(x['valides'] for x in sources), 0)}**",
                    f"**{nombre(sum(x['recus'] - x['valides'] for x in sources), 0)}**", "**100 %**"])
     principale = max(sources, key=lambda x: x["valides"])
+    Q = "Retenus" if "valides" in s else "Valides"
     return [
-        tableau(["Source de collecte", "Reçus", "Valides", "Écartés", "Part des valides"], lignes, "Réalisation par source de collecte", [2.8, 0.8, 0.8, 0.8, 1]),
+        tableau(["Source de collecte", "Reçus", Q, "Écartés", f"Part des {Q.lower()}"], lignes, "Réalisation par source de collecte", [2.8, 0.8, 0.8, 0.8, 1]),
         p(f"Les réponses proviennent de {len(sources)} sources de collecte, additionnées dans une même base ; "
-          f"« {principale['source']} » apporte {pct(principale.get('part', 0))} des questionnaires valides."),
+          f"« {principale['source']} » apporte {pct(principale.get('part', 0))} des questionnaires {Q.lower()}."),
     ]
 
 
@@ -218,26 +220,34 @@ def construire_docs(projet, data, stats):
         if data.get(k) in ANCIENS_DEFAUTS[k]:
             data[k] = None
     auto_obs, auto_reco = analyser(projet, s)
+    # suivi par statut : questionnaires complets retenus ; statistiques antérieures : valides
+    QUAL = "retenus" if "valides" in s else "valides"
     # textes automatiques visibles dans l'onglet Observations ; ceux saisis à la main les remplacent
     data["auto"] = {"observations": auto_obs, "recommandations": auto_reco}
     hyp = (projet["etapes"]["echantillonnage"].get("data") or {}).get("params", {}).get("hypotheses") or {}
     sections = [
         section("synthese", "1. Synthèse", [
-            chiffres([{"valeur": str(s["brut"]), "libelle": "questionnaires reçus" + (f", dont {s['hors_cible']} hors cible" if s["hors_cible"] else "")},
-                      {"valeur": str(s["realise"]), "libelle": f"questionnaires valides sur {s['objectif']} visés"},
+            chiffres([{"valeur": str(s["brut"]), "libelle": "questionnaires complets reçus" + (f", {s['partiels']} partiels à finir" if s.get("partiels") else "")},
+                      {"valeur": str(s["realise"]), "libelle": f"questionnaires {QUAL} sur {s['objectif']} visés"},
                       {"valeur": pct(s["taux"]), "libelle": "taux de réalisation"},
                       {"valeur": str(max(s["objectif"] - s["realise"], 0)), "libelle": "questionnaires restants"}]),
             p((f"La collecte est prévue du {date_fr(j0)} au {date_fr(j1)} ; elle n'a pas encore commencé ({_pluriel(s['brut'], 'réponse d’essai reçue', 'réponses d’essai reçues')})."
                if s["jour_index"] <= 0 else
                f"La collecte se déroule du {date_fr(j0)} au {date_fr(j1)}. Au {date_fr(s['reference'])} (jour {s['jour_index']} sur {s['nb_jours']}), "
-               f"**{s['realise']} questionnaires valides** ont été recueillis pour un objectif de {s['objectif']}, soit un taux de réalisation de "
+               f"**{s['realise']} questionnaires {QUAL}** ont été recueillis pour un objectif de {s['objectif']}, soit un taux de réalisation de "
                f"{pct(s['taux'])} ; {s['prevu_a_date']} étaient prévus à cette date." if en_cours else
-               f"La collecte s'est déroulée du {date_fr(j0)} au {date_fr(j1)}. **{s['realise']} questionnaires valides** ont été recueillis "
+               f"La collecte s'est déroulée du {date_fr(j0)} au {date_fr(j1)}. **{s['realise']} questionnaires {QUAL}** ont été recueillis "
                f"pour un objectif de {s['objectif']}, soit un taux de réalisation de {pct(s['taux'])}"
                + (f" ({ecart:+d} questionnaires)." if ecart else "."))),
-            p(f"Sur {s['brut']} formulaires reçus, {s['refus']} correspondent à des refus de participation, {s['hors_cible']} à des répondants hors cible "
-              f"et {s['rapides']} à des entretiens trop rapides, écartés de l'analyse : "
-              f"{pct(s['taux_completion'])} des questionnaires reçus sont donc valides."
+            p((f"Sur {s['brut']} questionnaires complets reçus, {s['realise']} sont retenus : {s['valides']} validés sans anomalie et "
+               f"{s['a_verifier']} à vérifier ({s['hors_cible']} répondants hors cible, {s['rapides']} entretiens trop rapides), en attente "
+               f"d'une décision d'apurement ; {s['rejetes']} sont rejetés (pays non renseigné)"
+               + (f" et {s['refus']} correspondent à des refus de participation." if s['refus'] else ".")
+               + (f" {_pluriel(s['partiels'], 'questionnaire commencé reste', 'questionnaires commencés restent')} à finir avec le répondant, hors base." if s.get("partiels") else "")
+               if "valides" in s else
+               f"Sur {s['brut']} formulaires reçus, {s['refus']} correspondent à des refus de participation, {s['hors_cible']} à des répondants hors cible "
+               f"et {s['rapides']} à des entretiens trop rapides, écartés de l'analyse : "
+               f"{pct(s['taux_completion'])} des questionnaires reçus sont donc valides.")
               + (f" La durée médiane d'un entretien est de {nombre(s['duree_mediane'], 1)} minutes." if s["duree_mediane"] else "")),
         ], source="auto"),
         section("realise", "2. Réalisé contre prévu", [

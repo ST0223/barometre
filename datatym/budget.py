@@ -155,9 +155,11 @@ def bilan(budget, depenses, stats):
     complet = len(saisis) == len(lignes)
     prevu_saisis = sum(l["prevu"] for l in saisis)
     reel = sum(l["reel"] for l in saisis)
-    valides = (stats or {}).get("realise") or 0
-    ecartes = ((stats or {}).get("rapides") or 0) + ((stats or {}).get("hors_cible") or 0)
-    brut_utile = valides + ecartes
+    st = stats or {}
+    valides = st.get("valides", st.get("realise")) or 0
+    # retenus = validés + à vérifier ; anciennes statistiques : valides + écartés (rapides, hors cible)
+    brut_utile = st["realise"] if "valides" in st else valides + (st.get("rapides") or 0) + (st.get("hors_cible") or 0)
+    ecartes = brut_utile - valides
     terrain_reel = sum(l["reel"] for l in saisis if l["terrain"] and l["cle"] != "remu_questionnaire")
     return {
         "lignes": lignes, "saisi": True, "complet": complet,

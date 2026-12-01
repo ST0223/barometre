@@ -521,12 +521,27 @@ def _questions_questionpro(env, cle_api, enquete):
         return json.loads(r.read().decode("utf-8")).get("response") or []
 
 
+def partiels_questionpro(reponses, quest):
+    """Questionnaires commencés et non terminés (statut « Started » de QuestionPro) qui ont dépassé l'identification
+    (pays renseigné) : à reprendre avec le répondant ; ils ne comptent pas dans la base tant qu'ils ne sont pas finis."""
+    commences = [dict(r, responseStatus="completed") for r in reponses
+                 if str(r.get("responseStatus") or "").lower() in ("started", "partial", "in progress", "incomplete")]
+    if not commences:
+        return 0
+    df, _, _ = convertir_questionpro(commences, quest)
+    _, v_zone, _ = variables_cles(quest)
+    if v_zone and v_zone in df:
+        return int((df[v_zone].astype(str).str.strip() != "").sum())
+    return len(df)
+
+
 def importer_questionpro(projet, quest, env, cle_api, enquete, source=None):
     from .. import indice_hc
     reponses = _lire_questionpro(env, cle_api, enquete)
     df, ecartees, ignorees = convertir_questionpro(reponses, quest)
     s = source or source_pour(projet, "questionpro", identifiant=str(enquete))
     s["config"].update({"env": env, "enquete": str(enquete)})
+    s["partiels"] = partiels_questionpro(reponses, quest)
     try:
         # réponses brutes (positions) pour l'Indice H&C, calculé sur la structure réelle de l'enquête en ligne
         indice_hc.enregistrer_reponses(projet, reponses, _questions_questionpro(env, cle_api, enquete),
@@ -632,6 +647,18 @@ def _date(x):
         return None
 
 
+def retenus(df, quest):
+    """Questionnaires complets retenus pour le suivi : consentement oui et pays (ou zone) renseigné. Les réponses hors
+    cible ou trop rapides y restent, « à vérifier » : elles ne sont écartées que par une décision d'apurement."""
+    _, v_zone, _ = variables_cles(quest)
+    d = df
+    if "consentement" in d:
+        d = d[d["consentement"].astype(str).str.lower().isin(["oui", "1", "yes"])]
+    if v_zone and v_zone in d:
+        d = d[d[v_zone].astype(str).str.strip() != ""]
+    return d
+
+
 def valides(df, quest):
     """Questionnaires exploitables : consentement oui, profil dans la cible, durée non suspecte."""
     _, _, v_prof = variables_cles(quest)
@@ -697,8 +724,13 @@ def tableau_de_bord(projet, quest, ech):
     rapides = int(((duree < 0.4 * med) & ok_cons).sum()) if med else 0
     # suivi seul : toute réponse renseignée compte ; contrôle qualité : hors cible et entretiens trop rapides écartés
     controle = projet["etapes"]["collecte"]["data"].get("controle_qualite", True)
-    v = valides(df, quest) if controle else df[ok_cons]
+    # suivi : questionnaires complets retenus (pays renseigné) ; parmi eux, validés sans anomalie et à vérifier
+    # (hors cible, trop rapides) ; rejetés = complets sans pays ; partiels = commencés, à finir, hors base
+    v = retenus(df, quest) if controle else df[ok_cons]
     n = len(v)
+    sans_anomalie = valides(df, quest)
+    n_valides = int(v.index.isin(sans_anomalie.index).sum()) if controle else n
+    partiels = sum(int(s.get("partiels") or 0) for s in sources(projet))
     dates = v["start"].map(_date) if "start" in v else pd.Series([None] * n)
     dates_toutes = [d for d in dates if d]
     ref = min(max(dates_toutes) if dates_toutes else date.today(), jours[-1])
@@ -728,7 +760,8 @@ def tableau_de_bord(projet, quest, ech):
         for m, obj in zip(q_sect["modalites"], objectifs):
             par_secteur.append({"secteur": m["label"], "code": m["code"], "objectif": obj,
                                 "realise": int((v.get(q_sect["var"], pd.Series(dtype=str)) == m["code"]).sum())})
-    if not controle:
+    # répondants d'une autre fonction : comptés dans les retenus, montrés à part
+    if v_prof in v:
         autres = int((v.get(v_prof, pd.Series(dtype=str)) == "autre_hors").sum())
         if autres:
             par_profil.append({"profil": "Autre fonction", "code": "autre_hors", "objectif": 0, "realise": autres})
@@ -761,7 +794,7 @@ def tableau_de_bord(projet, quest, ech):
         if q["realise"] > q["objectif"] * 1.1 and q["objectif"]:
             incidents.append(f"Quota dépassé : {q['profil']}, {q['zone']} ({q['realise']} pour {q['objectif']}).")
     if rapides:
-        incidents.append(f"{rapides} questionnaire(s) d'une durée inférieure à 40 % de la médiane, exclus de l'analyse.")
+        incidents.append(f"{rapides} questionnaire(s) d'une durée inférieure à 40 % de la médiane, à vérifier.")
     if refus:
         incidents.append(f"{refus} refus de participation enregistré(s).")
     objectif = projet["fiche"]["taille"]
@@ -780,6 +813,8 @@ def tableau_de_bord(projet, quest, ech):
         "objectif": objectif, "realise": n, "taux": round(100 * n / objectif, 1) if objectif else 0,
         "prevu_a_date": par_jour[idx_ref]["cumul_prevu"] if idx_ref >= 0 else 0,
         "brut": total_brut, "refus": refus, "hors_cible": hors, "rapides": rapides,
+        "valides": n_valides, "a_verifier": n - n_valides, "rejetes": max(total_brut - refus - n, 0) if controle else 0,
+        "partiels": partiels,
         "invalides_rappel": sum(1 for r in projet["etapes"]["collecte"]["data"].get("rappels") or [] if r.get("statut") == "non_realise"),
         "taux_completion": round(100 * n / total_brut, 1) if total_brut else 0,
         "duree_mediane": round(med, 1) if med else None,
