@@ -79,11 +79,10 @@ def calculer(projet):
                     noms.setdefault(x.lower(), x)
                 if "enqueteur_hors_liste" in df:
                     hors_liste = set(df.loc[df["enqueteur_hors_liste"] == "oui", col].fillna("").astype(str).str.strip().str.lower())
-        connus = {_n(m["label"]) for m in q_enq.get("modalites") or [] if m["code"] not in ("autre", "autre_hors")}
         for cle, nb in sorted(par_code.items(), key=lambda kv: (-kv[1], kv[0])):
             if not cle:
                 continue  # questionnaires sans collecteur renseigné : personne à payer
-            liste = cle not in hors_liste and (_n(noms.get(cle, cle)) in connus or cle in {m["code"].lower() for m in q_enq.get("modalites") or []})
+            liste = cle not in hors_liste  # choisi dans la liste du formulaire : sous contrat par défaut
             lignes.append(ligne(cle, noms.get(cle, cle), "", "", "Collecteur" if liste else "Hors liste", int(nb),
                                 int(jours_code.get(cle, 0)), {}, liste))
     sans_collecteur = int(par_code.get("", 0))
