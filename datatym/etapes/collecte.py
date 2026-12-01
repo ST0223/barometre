@@ -54,7 +54,25 @@ def accepter_ajouts(projet, avant, quest):
 
 def variables_cles(quest):
     v = {q["id"]: q["var"] for q in quest["questions_plates"]}
-    return v.get("id_enqueteur"), v.get("id_zone"), v.get("id_profil")
+    c = quest.get("cles") or {}  # formulaire fourni : pays et profil finaux (champs calculés du script), enquêteur
+    return c.get("id_enqueteur") or v.get("id_enqueteur"), c.get("id_zone") or v.get("id_zone"), c.get("id_profil") or v.get("id_profil")
+
+
+def variable_consentement(quest):
+    return (quest.get("cles") or {}).get("consentement") or "consentement"
+
+
+def _avec_consentement_et_duree(df, quest):
+    """Colonnes communes à toutes les sources : « consentement » (nom de la question du script) et « duree_minutes »
+    (calculée à partir du début et de la fin de l'entretien quand le formulaire ne la fournit pas)."""
+    v = variable_consentement(quest)
+    if v != "consentement" and v in df and "consentement" not in df:
+        df["consentement"] = df[v]
+    if "duree_minutes" not in df and "start" in df and "end" in df:
+        debut = pd.to_datetime(df["start"], errors="coerce", utc=True)
+        fin = pd.to_datetime(df["end"], errors="coerce", utc=True)
+        df["duree_minutes"] = ((fin - debut).dt.total_seconds() / 60).round(1).astype(str).replace("nan", "")
+    return df
 
 
 def _nettoyer_colonnes(df):
@@ -210,7 +228,7 @@ def importer_fichier(projet, chemin, source=None, nom=""):
         df = pd.read_excel(chemin, dtype=str).fillna("")
     else:
         df = pd.read_csv(chemin, dtype=str, sep=None, engine="python", keep_default_na=False)
-    df = _nettoyer_colonnes(df)
+    df = _avec_consentement_et_duree(_nettoyer_colonnes(df), projet["etapes"]["questionnaire"].get("data") or {})
     s = source or source_pour(projet, "fichier", libelle=nom, identifiant=nom)
     s["config"]["nom"] = nom or s["config"].get("nom", "")
     enregistrer_source(projet, s, df)
@@ -340,7 +358,7 @@ def importer_kobo(projet, serveur, jeton, asset, source=None):
         s["config"].pop("conversion", None)
         if brut.exists():
             brut.unlink()
-    enregistrer_source(projet, s, df)
+    enregistrer_source(projet, s, _avec_consentement_et_duree(df, quest))
     return len(df), serveur, asset
 
 
@@ -620,6 +638,9 @@ def valides(df, quest):
     d = df.copy()
     if "consentement" in d:
         d = d[d["consentement"].str.lower().isin(["oui", "1", "yes"])]
+    eligible = (quest.get("cles") or {}).get("eligible")
+    if eligible and eligible in d:  # formulaire fourni : son propre calcul d'éligibilité
+        d = d[d[eligible].astype(str).isin(["1", "1.0", "true", "oui"])]
     if v_prof in d:
         d = d[d[v_prof] != "autre_hors"]
     for x in quest["questions_plates"]:
@@ -665,6 +686,10 @@ def tableau_de_bord(projet, quest, ech):
     for x in quest["questions_plates"]:
         if x.get("exclut") and x["var"] in df:
             hors_masque |= df[x["var"]].isin(x["exclut"])
+    eligible = (quest.get("cles") or {}).get("eligible")
+    if eligible and eligible in df:  # formulaire fourni : non éligibles selon son propre calcul (hors refus)
+        refus_masque = df.get("consentement", pd.Series([""] * len(df), index=df.index)).str.lower() == "non"
+        hors_masque |= ~df[eligible].astype(str).isin(["1", "1.0", "true", "oui"]) & ~refus_masque
     hors = int(hors_masque.sum())
     duree = pd.to_numeric(df.get("duree_minutes", pd.Series(dtype=float)), errors="coerce")
     ok_cons = df.get("consentement", pd.Series(["oui"] * len(df))).str.lower().isin(["oui", "1", "yes"])

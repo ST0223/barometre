@@ -959,6 +959,28 @@ def proposer(chemin_note, chemin_questionnaire=None):
     """Proposition d'étude à vérifier : fiche, contexte, objectifs, indicateurs (et leur origine), points d'attention."""
     prop, notes = analyser_note(lire(chemin_note))
     prop["origine_indicateurs"] = "note" if prop["indicateurs"] else "aucune"
+    if chemin_questionnaire and str(chemin_questionnaire).lower().endswith((".xlsx", ".xls")):
+        # formulaire XLSForm (Kobo) : source du questionnaire, noms et codes du script conservés
+        from . import xlsform_source as X
+        source = X.lire(chemin_questionnaire)
+        prop["indicateurs"] = X.indicateurs(source)
+        prop["origine_indicateurs"] = "xlsform"
+        prop["format_questionnaire"] = "xlsform"
+        prop["xlsform"] = source
+        prop["profils_xlsform"] = X.profils(source) or []
+        c = X.cles(source)
+        pays_q = next((q for q in X.questions(source) if q["name"] == c["question_pays"]), None)
+        if pays_q:
+            prop["fiche"]["zones"] = ", ".join(m["label"] for m in pays_q["modalites"] if not _bas(m["label"]).startswith("autre"))
+        if prop["profils_xlsform"]:
+            prop["fiche"]["cible"] = ", ".join(_nettoyer_liste(p["libelle"]) for p in prop["profils_xlsform"])
+        for cle, lib in (("zones", "les pays"), ("cible", "la cible")):
+            if prop["fiche"].get(cle):
+                notes = [n for n in notes if n != f"La note ne précise pas {lib} de façon reconnaissable : à compléter."]
+        notes.append(f"Questionnaire repris du formulaire XLSForm : {len(X.questions(source))} questions, {len(prop['indicateurs'])} indicateurs ; "
+                     "noms, codes, listes par pays, conditions et calculs du script conservés.")
+        prop.pop("questions_note", None)
+        return prop, notes
     if chemin_questionnaire:
         questions, format_, n2 = analyser_questionnaire(lire(chemin_questionnaire))
         notes += n2
@@ -1152,6 +1174,10 @@ def creer_etude(prop, fiche, chemin_note, chemin_questionnaire=None, valider=Tru
     d["sources"] = noms
     # sections de la note (principes, gouvernance, risques…) reprises telles quelles dans la note de cadrage
     d["sections_importees"] = sections_pour("cadrage", chemin_note)
+    if prop.get("xlsform"):  # formulaire XLSForm fourni : source du questionnaire et profils de sa question de profil
+        d["xlsform"] = prop["xlsform"]
+        if prop.get("profils_xlsform"):
+            d["profils"] = prop["profils_xlsform"]
     d["theme_ref"] = [p["fiche"]["theme"], p["fiche"]["objectif"]]
     p["etapes"]["cadrage"]["data"] = cadrage.normaliser(d)
     store.journaliser(p, "Note de cadrage importée" + (" avec son questionnaire" if chemin_questionnaire else "") + ".")

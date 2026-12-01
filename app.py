@@ -136,6 +136,27 @@ def maj_doc(slug, cle, nom):
     return ok(moteur.maj_doc(_projet(slug), cle, nom, request.get_json(force=True)))
 
 
+@app.post("/api/projets/<slug>/questionnaire/xlsform")
+def importer_xlsform(slug):
+    """Formulaire XLSForm (Kobo) comme source du questionnaire : noms, codes, listes par pays, conditions, calculs conservés."""
+    p = _projet(slug)
+    f = request.files.get("formulaire")
+    if not f or not f.filename.lower().endswith((".xlsx", ".xls")):
+        return jsonify({"erreur": "Choisissez un formulaire XLSForm (fichier Excel .xlsx)."}), 400
+    d = IMPORTS / uuid.uuid4().hex
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        f.save(d / "formulaire.xlsx")
+        p = moteur.importer_xlsform(p, d / "formulaire.xlsx", f.filename)
+    except moteur.ErreurChaine:
+        raise
+    except Exception as exc:
+        return jsonify({"erreur": f"Lecture impossible du formulaire : {exc}"}), 400
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return ok(p)
+
+
 @app.post("/api/projets/<slug>/etapes/<cle>/sections")
 def importer_sections(slug, cle):
     """Reprend les sections d'une note Word (cadrage ou méthodologie) : gouvernance, risques, pondération…"""
@@ -173,17 +194,18 @@ def import_analyser():
     note, quest = request.files.get("note"), request.files.get("questionnaire")
     if not note or not note.filename.lower().endswith(".docx"):
         return jsonify({"erreur": "La note de cadrage doit être un document Word (.docx)."}), 400
-    if quest and quest.filename and not quest.filename.lower().endswith(".docx"):
-        return jsonify({"erreur": "Le questionnaire doit être un document Word (.docx)."}), 400
+    if quest and quest.filename and not quest.filename.lower().endswith((".docx", ".xlsx", ".xls")):
+        return jsonify({"erreur": "Le questionnaire doit être un document Word (.docx) ou un formulaire XLSForm Kobo (.xlsx)."}), 400
     ident = uuid.uuid4().hex
     d = IMPORTS / ident
     d.mkdir(parents=True, exist_ok=True)
     note.save(d / "note.docx")
     avec_q = bool(quest and quest.filename)
+    chemin_q = d / ("questionnaire" + Path(quest.filename).suffix.lower()) if avec_q else None
     if avec_q:
-        quest.save(d / "questionnaire.docx")
+        quest.save(chemin_q)
     try:
-        prop, notes = importation.proposer(d / "note.docx", d / "questionnaire.docx" if avec_q else None)
+        prop, notes = importation.proposer(d / "note.docx", chemin_q)
     except Exception as exc:  # document illisible ou d'un format inattendu
         shutil.rmtree(d, ignore_errors=True)
         return jsonify({"erreur": f"Lecture impossible du document : {exc}"}), 400
@@ -205,8 +227,8 @@ def import_creer():
     manquants = store.erreurs_fiche(fiche)
     if manquants:
         return jsonify({"erreur": "Champs obligatoires manquants : " + ", ".join(manquants)}), 400
-    q = d / "questionnaire.docx"
-    p = importation.creer_etude(prop, fiche, d / "note.docx", q if q.exists() else None, valider=bool(c.get("valider", True)))
+    q = next((d / ("questionnaire" + s) for s in (".docx", ".xlsx", ".xls") if (d / ("questionnaire" + s)).exists()), None)
+    p = importation.creer_etude(prop, fiche, d / "note.docx", q, valider=bool(c.get("valider", True)))
     shutil.rmtree(d, ignore_errors=True)
     return ok(p)
 

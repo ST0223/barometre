@@ -1,5 +1,6 @@
 """Étape 2 — Questionnaire terrain et digital, construit à partir des indicateurs validés du cadrage."""
 import math
+import re
 
 from ..banque import (NSP_CODE, code_zone, noms_outils, decouper, du_barometre, modalites, profils_concernes, profils_depuis_cible, slug, sont_des_pays, texte_question)
 from ..charte import p, section, tableau, liste
@@ -165,8 +166,11 @@ def numeroter(sections, profils):
         n = 0
         for q in s["ids"]:
             n += 1
-            q["num"] = f"{s['lettre']}{n}"
-            q["var"] = f"{s['lettre'].lower()}{n}"
+            if q.get("var_source"):  # formulaire fourni : nom et numéro du script conservés
+                q["num"], q["var"] = q.get("num_source") or q["var_source"].upper(), q["var_source"]
+            else:
+                q["num"] = f"{s['lettre']}{n}"
+                q["var"] = f"{s['lettre'].lower()}{n}"
             q["section"] = s["lettre"]
             var_de[q["id"]] = q["var"]
             toutes.append(q)
@@ -202,7 +206,27 @@ def numeroter(sections, profils):
             rel.append("(" + " or ".join(exprs) + ")" if len(exprs) > 1 else exprs[0])
         q["condition"] = " et ".join(conds)
         q["relevant"] = " and ".join(rel)
+        # formulaire fourni : sa condition d'origine, tant qu'elle n'a pas été remplacée dans l'éditeur
+        brut = (q.get("xls") or {}).get("relevant")
+        if brut and not q.get("conditions_modifiees"):
+            q["relevant"] = brut
+            q["condition"] = "Posée si " + _lisible_xpath(brut, {x.get("var"): x for x in toutes})
     return toutes
+
+
+def _lisible_xpath(expr, par_var):
+    """Condition XLSForm en clair : ${A4} = 'oui' → A4 = Oui ; selected(${D1}, 'agence') → D1 contient Visites en agence."""
+    def lib(var, code):
+        q = par_var.get(var) or {}
+        return next((m["label"] for m in q.get("modalites") or [] if m["code"] == code), code)
+
+    def num(var):
+        return (par_var.get(var) or {}).get("num", var)
+    t = re.sub(r"selected\(\$\{(\w+)\},\s*'([^']*)'\)", lambda m: f"{num(m.group(1))} contient « {lib(m.group(1), m.group(2))} »", expr)
+    t = re.sub(r"count-selected\(\$\{(\w+)\}\)", lambda m: f"nombre de réponses à {num(m.group(1))}", t)
+    t = re.sub(r"\$\{(\w+)\}\s*(!=|=)\s*'([^']*)'", lambda m: f"{num(m.group(1))} {'≠' if m.group(2) == '!=' else '='} « {lib(m.group(1), m.group(3))} »", t)
+    t = re.sub(r"\$\{(\w+)\}", lambda m: num(m.group(1)), t)
+    return t.replace(" and ", " et ").replace(" or ", " ou ").replace("not(", "non (")
 
 
 def duree_estimee(toutes, profils, mode):
@@ -220,7 +244,8 @@ def duree_estimee(toutes, profils, mode):
             if q["type"] == "select_multiple":
                 sec += 20  # précision « Autre »
             # question filtrée : seule une partie des répondants la voit (estimation : la moitié)
-            s += sec * (0.5 if q.get("conditions") or q.get("condition_sur") else 1)
+            filtree = q.get("conditions") or q.get("condition_sur") or (q.get("xls") or {}).get("relevant")
+            s += sec * (0.5 if filtree else 1)
         res[pr["code"]] = round(s * (1.3 if mode == "terrain" else 1.0) / 60, 1)
     return res
 
@@ -232,8 +257,57 @@ def consentement(fiche, minutes):
             "est volontaire et vous pouvez l'interrompre à tout moment. Datatym est responsable de cette étude.")
 
 
+def construire_depuis_xlsform(projet, cadrage, precedentes=None, structure=None):
+    """Questionnaire tiré d'un formulaire XLSForm fourni : une section par groupe de premier niveau, noms et codes du
+    script conservés, chaque question rattachée à son indicateur par son code d'origine. Les retouches faites dans
+    l'éditeur sont gardées d'une génération à l'autre ; le formulaire rendu reste celui du script, modifications comprises."""
+    from .. import xlsform_source as X
+    source = cadrage["xlsform"]
+    profils = cadrage.get("profils") or profils_depuis_cible(projet["fiche"]["cible"])
+    par_code = {i.get("code_origine"): i for i in indicateurs_actifs(cadrage) if i.get("code_origine")}
+    inactifs = {i.get("code_origine") for i in cadrage.get("indicateurs", []) if i.get("actif") is False}
+    anciennes = {q["id"]: q for q in (precedentes or [])}
+    sections, ordre = [], {}
+    for x in X.questions(source):
+        if x["name"] in inactifs:
+            continue  # indicateur désactivé au cadrage : la question sort du formulaire
+        ind = par_code.get(x["name"])
+        type_ = x["type"] if x["type"] in ("select_one", "select_multiple", "text", "integer") else ("integer" if x["type"] in ("decimal", "range") else "text")
+        q = _q(f"q_{ind['id']}" if ind else f"x_{x['name']}", X.lisible(source, x["texte"]), type_, [dict(m) for m in x["modalites"]],
+               indicateur=ind["id"] if ind else None, var_source=x["name"], num_source=x["num"], xls=x["xls"], liste=x["liste"],
+               sous_groupe=x["sous_groupe"], bloc=x["section_titre"], obligatoire=str(x["xls"].get("required", "")).lower() in ("yes", "true", "1"),
+               consigne=X.lisible(source, x["xls"].get("hint") or x["xls"].get("guidance_hint") or ""))
+        a = anciennes.get(q["id"])
+        if a and a.get("modifiee"):
+            q = dict(a, indicateur=q["indicateur"], var_source=q["var_source"], num_source=q["num_source"], xls=q["xls"], liste=q["liste"])
+        cle = x["section"] or "_sans_section"
+        if cle not in ordre:
+            ordre[cle] = len(sections)
+            sections.append({"lettre": "", "titre": x["section_titre"], "ids": [], "groupe": x["section"]})
+        sections[ordre[cle]]["ids"].append(q)
+    # questions ajoutées dans l'éditeur : à leur place précédente
+    for a in anciennes.values():
+        if a.get("ajoutee"):
+            s = next((s for s in sections if s["titre"] == a.get("bloc")), sections[-1] if sections else None)
+            if s is not None:
+                s["ids"].append(a)
+    sections = _ordre_precedent(sections, structure) if structure and len(sections) >= 3 else sections
+    _relettrer(sections)
+    return profils, sections
+
+
 def generer(projet, cadrage, precedent=None):
     prec = (precedent or {}).get("questions_plates")
+    if cadrage.get("xlsform"):
+        from .. import xlsform_source as X
+        profils, sections = construire_depuis_xlsform(projet, cadrage, prec, (precedent or {}).get("sections"))
+        data = {"profils": profils, "sections": sections, "xlsform": cadrage["xlsform"], "cles": X.cles(cadrage["xlsform"]),
+                "xlsform_questions": [x["name"] for x in X.questions(cadrage["xlsform"])],
+                "xlsform_refs": X.references(cadrage["xlsform"])}
+        for k in ("consentement_modifie",):
+            if (precedent or {}).get(k):
+                data[k] = precedent[k]
+        return finaliser(projet, data)
     profils, sections = construire_questions(projet, cadrage, prec, (precedent or {}).get("sections"))
     return finaliser(projet, {"profils": profils, "sections": sections})
 

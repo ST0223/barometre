@@ -167,6 +167,20 @@ def xlsform(chemin, projet, quest, cadrage=None, enqueteurs=None):
     messages d'obligation, apparences, exclusivités, variables calculées d'indicateurs.
     """
     fiche = projet["fiche"]
+    if quest.get("xlsform"):
+        # formulaire fourni : le script d'origine, avec les modifications de l'éditeur et un nouveau numéro de version
+        from . import xlsform_source
+        col_s, survey, col_c, choix, reglages = xlsform_source.rendre(quest["xlsform"], quest)
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "survey"
+        _feuille(ws, col_s, [[l.get(c, "") for c in col_s] for l in survey], {"label": 60, "relevant": 40, "constraint": 40, "calculation": 50, "hint": 30, "choice_filter": 40})
+        _feuille(wb.create_sheet("choices"), col_c, [[c.get(k, "") for k in col_c] for c in choix], {"label": 45})
+        col_r = list(reglages) or ["form_title", "form_id", "version"]
+        _feuille(wb.create_sheet("settings"), col_r, [[reglages.get(k, "") for k in col_r]])
+        wb.properties.creator = wb.properties.lastModifiedBy = auteur_fichiers()
+        wb.save(chemin)
+        return chemin
     par_id = _q_par_id(quest)
     noms, par_signature = _noms_listes(quest, cadrage)
     survey = []

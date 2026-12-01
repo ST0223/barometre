@@ -18,3 +18,5 @@ __pycache__/
 /*.pptx
 # Documents des études (notes, questionnaires, XLSForm), un dossier par baromètre (confidentiels)
 etudes/
+# Copie de travail d'un script d'étude pour adapter la plateforme (confidentiel)
+test_barometre/

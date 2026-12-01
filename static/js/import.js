@@ -17,9 +17,9 @@ function vueImport(app) {
 
 function depotImport() {
   const z = $("#import-zone");
-  const fichier = (id, titre, aide, obligatoire) => `
+  const fichier = (id, titre, aide, obligatoire, accept = ".docx") => `
     <label class="depot" for="${id}">
-      <input type="file" id="${id}" accept=".docx">
+      <input type="file" id="${id}" accept="${accept}">
       <span class="depot-ico">${ico("file")}</span>
       <b>${titre} ${obligatoire ? '<span class="obl">*</span>' : '<span class="ex">facultatif</span>'}</b>
       <small id="${id}-nom">${aide}</small>
@@ -28,7 +28,7 @@ function depotImport() {
     <div class="carte"><div class="carte-corps">
       <div class="depots">
         ${fichier("imp-note", "Note de cadrage", "Document Word (.docx) déjà rédigé et validé", true)}
-        ${fichier("imp-quest", "Questionnaire", "Document Word (.docx) : format technique (N°, Variable, Question, Modalités…) ou terrain (Code, Question, Consigne, Réponses)", false)}
+        ${fichier("imp-quest", "Questionnaire", "Document Word (.docx) : format technique (N°, Variable, Question, Modalités…) ou terrain (Code, Question, Consigne, Réponses), ou formulaire XLSForm Kobo (.xlsx) repris tel quel", false, ".docx,.xlsx,.xls")}
       </div>
       <div class="pied-form"><a class="btn" href="#/nouveau">Saisir la fiche à la place</a>
         <button class="btn btn-primaire" id="imp-analyser">${ico("eye")} Analyser les documents</button></div>

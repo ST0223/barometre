@@ -1020,7 +1020,9 @@ function editeurQuestions(z, e) {
     const cle = `${si}:${qi}`;
     const conds = q.conditions || [];
     if (!(S.condEd && S.condEd.cle === cle)) {
-      return `<div class="meta-q cond-q">${ico("info")}<span>${conds.length ? `Posée si ${esc(texteConditions(conds))}` : "Posée sans condition"}</span>
+      // condition d'origine d'un formulaire fourni, tant qu'elle n'a pas été remplacée
+      const resume = conds.length ? `Posée si ${esc(texteConditions(conds))}` : (q.xls || {}).relevant && !q.conditions_modifiees ? esc(q.condition || "Condition du formulaire") : "Posée sans condition";
+      return `<div class="meta-q cond-q">${ico("info")}<span>${resume}</span>
         <button class="btn btn-petit btn-fantome btn-ed" data-cond="${cle}">${conds.length ? "Modifier la condition" : "Ajouter une condition"}</button></div>`;
     }
     const avant = toutes.slice(0, toutes.indexOf(q)).filter(aChoix);
@@ -1041,8 +1043,29 @@ function editeurQuestions(z, e) {
       <div class="cond-pied"><button class="btn btn-petit btn-ed" data-ce-annuler>Annuler</button>
         <button class="btn btn-petit btn-primaire btn-ed" data-ce-ok>${ico("check")} Appliquer</button></div></div>`;
   };
+  const xls = d.xlsform;
+  const refs = d.xlsform_refs || {};
+  // particularités d'une question tirée d'un formulaire XLSForm fourni (lecture seule : elles viennent du script)
+  const marquesXls = (q) => {
+    if (!q.var_source) return "";
+    const x = q.xls || {};
+    const parPays = (q.modalites || []).some((m) => m.pays);
+    const tags = [
+      parPays ? `<span class="tag" title="Les réponses proposées dépendent du pays du répondant">${ico("map")} liste par pays · ${(q.modalites || []).length} réponses</span>` : "",
+      x.choice_filter ? `<span class="tag" title="${esc(x.choice_filter)}">réponses filtrées</span>` : "",
+      x.constraint ? `<span class="tag" title="${esc(x.constraint)}">contrôle : ${esc(x.constraint_message || "contrainte")}</span>` : "",
+      x.appearance ? `<span class="tag" title="Affichage dans Kobo">${esc(x.appearance)}</span>` : "",
+      (refs[q.var] || []).length ? `<span class="tag manuel" title="Le script s'en sert dans : ${esc(refs[q.var].join(", "))}">utilisée par ${refs[q.var].length} calcul(s) ou condition(s)</span>` : "",
+    ].filter(Boolean).join("");
+    return tags ? `<div class="meta-q">${tags}</div>` : "";
+  };
   z.className = "carte-corps";
   z.innerHTML = `
+    ${xls ? `<div class="bandeau info">${ico("file")}<div><b>Questionnaire tiré du formulaire « ${esc((xls.settings || {}).form_title || "XLSForm")} »</b> : noms, codes, listes par pays, conditions, calculs et indices du script sont conservés.
+      Le formulaire Kobo rendu reprend ce script avec vos modifications, et un nouveau numéro de version à chaque export.
+      ${(d.questions_maintenues || []).length ? `<br><b>Gardées dans le formulaire Kobo</b> malgré leur retrait, car le script s'en sert : ${esc(d.questions_maintenues.join(", "))}.` : ""}</div></div>` : ""}
+    ${e.statut !== "valide" ? `<div class="reprise-note"><div><b>${xls ? "Remplacer par un autre formulaire XLSForm" : "Importer un formulaire XLSForm (Kobo)"}</b><span class="aide">Le script conçu dans Kobo devient la source du questionnaire : indicateurs et profils sont repris de ses questions, la note de cadrage est mise à jour.</span></div>
+      <label class="btn btn-petit">${ico("upload")} Choisir le fichier<input type="file" id="imp-xlsform" accept=".xlsx,.xls" hidden></label></div>` : ""}
     ${e.collecte_commencee ? `<div class="bandeau alerte">${ico("lock")}<div><b>La collecte a commencé.</b> Les réponses reçues sont rangées par variable : vous pouvez ajouter des questions en fin de section, mais pas déplacer ni retirer celles qui existent.</div></div>` : ""}
     ${d.alerte_duree ? `<div class="bandeau alerte">${ico("alert")}<div>La version terrain dépasse le plafond de 15 minutes pour au moins un profil. Retirez des questions ou rendez-les facultatives.</div></div>` : ""}
     ${(() => {
@@ -1078,6 +1101,7 @@ function editeurQuestions(z, e) {
             ${["select_one", "select_multiple"].includes(q.type) ? `<textarea class="saisie petite" rows="${Math.min(9, (q.modalites || []).length + 1)}" data-s="${si}" data-q="${qi}" data-k="modalites" title="code = libellé, une modalité par ligne">${esc((q.modalites || []).map((m) => `${m.code} = ${m.label}`).join("\n"))}</textarea>` : ""}
             <input class="saisie petite" data-s="${si}" data-q="${qi}" data-k="consigne" value="${esc(q.consigne || "")}" placeholder="Consigne pour l'enquêteur (facultatif)">
             ${!q.fixe ? `<div class="meta-q">Posée à : ${profils.map((p) => `<label class="bascule"><input type="checkbox" data-s="${si}" data-q="${qi}" data-prof="${p.code}" ${!q.profils || q.profils.includes(p.code) ? "checked" : ""}> ${esc(p.libelle)}</label>`).join("")}</div>` : ""}
+            ${marquesXls(q)}
             ${q.fixe ? (q.condition ? `<div class="meta-q"><span>${ico("info")} ${esc(q.condition)}</span></div>` : "") : blocCondition(si, qi, q)}
             ${libre(si) && !e.collecte_commencee ? `<div class="q-actions">
               <button class="btn btn-petit btn-fantome btn-ed" data-ajq-sous="${si}:${qi}">${ico("plus")} Insérer une question en dessous</button>
@@ -1136,8 +1160,23 @@ function editeurQuestions(z, e) {
   const avertissement = (qs) => {
     const inds = qs.filter((q) => q.indicateur).map((q) => q.indicateur);
     const dep = dependantes(qs.map((q) => q.id));
+    const utilisees = qs.filter((q) => (refs[q.var] || []).length);
     return [inds.length ? `L'indicateur ${inds.join(", ")} sera désactivé dans la note de cadrage et disparaîtra du rapport.` : "",
-      dep.length ? `Le filtre de ${dep.map((q) => q.num).join(", ")} sera retiré : ces questions seront posées à tous les répondants.` : ""].filter(Boolean).join(" ");
+      dep.length ? `Le filtre de ${dep.map((q) => q.num).join(", ")} sera retiré : ces questions seront posées à tous les répondants.` : "",
+      utilisees.length ? `Le script se sert de ${utilisees.map((q) => q.num).join(", ")} (${utilisees.flatMap((q) => refs[q.var]).slice(0, 6).join(", ")}) : elles restent dans le formulaire Kobo pour ne pas le casser.` : ""].filter(Boolean).join(" ");
+  };
+  const impXls = z.querySelector("#imp-xlsform");
+  if (impXls) impXls.onchange = async () => {
+    const f = impXls.files[0];
+    if (!f) return;
+    if (!(await confirmer("Reprendre le questionnaire de ce formulaire ?", `« ${f.name} » devient la source du questionnaire : indicateurs et profils de la note de cadrage sont remplacés par ceux du script, et les étapes suivantes passent « à mettre à jour ».`, "Importer"))) return;
+    const form = new FormData();
+    form.append("formulaire", f);
+    try {
+      const r = await api("POST", `/api/projets/${S.projet.slug}/questionnaire/xlsform`, undefined, form);
+      S.travail = null; S.condEd = null; S.sale = false;
+      majProjet(r, `Questionnaire repris de « ${f.name} ».`);
+    } catch (err) { toast(err.message, "erreur"); }
   };
   z.querySelectorAll("[data-ajq]").forEach((b) => (b.onclick = () => {
     const s = W.sections[+b.dataset.ajq];
@@ -1194,6 +1233,7 @@ function editeurQuestions(z, e) {
     if (brouillon().length && !regles.length) return toast("Cochez au moins une réponse, ou retirez la règle.", "erreur");
     q.conditions = regles;
     q.modifiee = true;
+    q.conditions_modifiees = true;  // formulaire fourni : la condition d'origine est remplacée
     redessiner();
   };
   const ajS = z.querySelector("#aj-section");

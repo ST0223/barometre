@@ -290,10 +290,11 @@ def generer(projet, cle):
         if prec:
             # la cible a pu changer dans la fiche : on garde le niveau déjà choisi pour chaque profil
             # (et son poids dans l'échantillon)
-            niveaux = {pr["code"]: pr["niveau"] for pr in prec.get("profils", [])}
-            poids = {pr["code"]: pr["poids"] for pr in prec.get("profils", []) if "poids" in pr}
-            prec["profils"] = [{**pr, "niveau": niveaux.get(pr["code"], pr["niveau"]), **({"poids": poids[pr["code"]]} if pr["code"] in poids else {})}
-                               for pr in profils_depuis_cible(projet["fiche"]["cible"])]
+            if not (prec.get("xlsform") and prec.get("profils")):  # formulaire fourni : les profils restent ceux du script
+                niveaux = {pr["code"]: pr["niveau"] for pr in prec.get("profils", [])}
+                poids = {pr["code"]: pr["poids"] for pr in prec.get("profils", []) if "poids" in pr}
+                prec["profils"] = [{**pr, "niveau": niveaux.get(pr["code"], pr["niveau"]), **({"poids": poids[pr["code"]]} if pr["code"] in poids else {})}
+                                   for pr in profils_depuis_cible(projet["fiche"]["cible"])]
             prec, nouveau_domaine = cadrage.actualiser(projet, prec)
             if nouveau_domaine:
                 store.journaliser(projet, f"Nouveau thème : indicateurs du domaine « {prec['domaine']} » proposés à la place des précédents.")
@@ -509,6 +510,40 @@ def _marquer_aval(projet, cle):
             if e["statut"] == "valide":
                 e["version"] += 1
             e["statut"] = "obsolete"
+
+
+def importer_xlsform(projet, chemin, nom_fichier=""):
+    """Formulaire XLSForm fourni (conçu dans Kobo) comme source du questionnaire : indicateurs et profils repris du
+    script (codes d'origine), cadrage revalidé, questionnaire régénéré à partir du script."""
+    from . import xlsform_source as X
+    source = X.lire(chemin)
+    if not X.questions(source):
+        raise ErreurChaine("Aucune question reconnue dans ce formulaire XLSForm.")
+    if statut(projet, "cadrage") == "valide":
+        rouvrir(projet, "cadrage")
+    elif statut(projet, "cadrage") in ("a_generer", "obsolete"):
+        generer(projet, "cadrage")
+    d = projet["etapes"]["cadrage"]["data"]
+    d["indicateurs"] = X.indicateurs(source)
+    profils_xls = X.profils(source, d.get("profils"))
+    if profils_xls:
+        d["profils"] = profils_xls
+    d.update(xlsform=source, domaine="Importé", redaction="importee", theme_ref=[projet["fiche"]["theme"], projet["fiche"]["objectif"]])
+    sources = store.dossier(projet["slug"]) / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    shutil.copy(chemin, sources / "questionnaire_xlsform_origine.xlsx")
+    d.setdefault("sources", {})["questionnaire"] = "questionnaire_xlsform_origine.xlsx"  # « document d'origine » = le script
+    projet["etapes"]["cadrage"]["data"] = cadrage.normaliser(d)
+    titre = (source.get("settings") or {}).get("form_title") or nom_fichier or "formulaire XLSForm"
+    store.journaliser(projet, f"Questionnaire repris du formulaire « {titre} » ({len(X.questions(source))} questions, {len(d['indicateurs'])} indicateurs).")
+    _apres_maj(projet, "cadrage")
+    valider(projet, "cadrage")
+    q = projet["etapes"]["questionnaire"]
+    if q["statut"] == "valide":
+        rouvrir(projet, "questionnaire")
+    projet["etapes"]["questionnaire"] = dict(store.etape_vide(), version=q.get("version") or 0)
+    store.sauver(projet)
+    return generer(projet, "questionnaire")
 
 
 def maj_fiche(projet, fiche):
