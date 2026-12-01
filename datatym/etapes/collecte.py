@@ -256,15 +256,90 @@ def resoudre_kobo(serveur, jeton, reference):
                      "(il doit appartenir au compte propriétaire du formulaire).")
 
 
+def _codes_etrangers(df, quest):
+    """Vrai si le formulaire Kobo n'emploie pas les codes de réponse de la plateforme (formulaire construit à la main,
+    réponses numérotées 1, 2, 3…) : plus d'une question à choix sur cinq a des valeurs hors des codes attendus."""
+    a_choix = [q for q in quest.get("questions_plates", []) if q["type"].startswith("select") and q["var"] in df and q["id"] != "id_enqueteur"]
+    etrangeres = 0
+    for q in a_choix:
+        codes = {m["code"] for m in q.get("modalites") or []}
+        vals = {v for x in df[q["var"]] for v in str(x).split() if v}
+        etrangeres += bool(vals) and not vals <= codes
+    return bool(a_choix) and etrangeres * 5 > len(a_choix)
+
+
+def _lib(x):
+    l = x.get("label")
+    return (l[0] if l else "") if isinstance(l, list) else str(l or "")
+
+
+def kobo_en_reponses(resultats, contenu):
+    """Soumissions Kobo mises au format des réponses QuestionPro (code de question, libellé et rang de chaque réponse),
+    pour leur appliquer la même correspondance par libellé et le même calcul de l'Indice H&C."""
+    survey, choices = contenu.get("survey", []), contenu.get("choices", [])
+    listes = {}
+    for c in choices:
+        listes.setdefault(c.get("list_name"), []).append((str(c.get("name")), _lib(c)))
+    questions, items = [], []
+    for it in survey:
+        nom, type_ = it.get("name") or it.get("$autoname"), str(it.get("type", ""))
+        if not nom or type_ in ("begin_group", "end_group", "begin_repeat", "end_repeat", "note", "calculate", "start", "end", "today", "deviceid"):
+            continue
+        liste = it.get("select_from_list_name") or (type_.split()[1] if type_.startswith("select_") and len(type_.split()) > 1 else None)
+        items.append((nom, type_, _lib(it), dict(listes.get(liste, []))))
+        if liste:
+            questions.append({"code": nom, "answers": [{"text": lab} for _, lab in listes.get(liste, [])]})
+    reponses = []
+    for r in resultats:
+        plat = {str(k).split("/")[-1]: v for k, v in r.items()}
+        jeu = []
+        for nom, type_, libelle, choix in items:
+            v = plat.get(nom)
+            if v in (None, ""):
+                continue
+            if type_.startswith("select"):
+                autre = plat.get(f"{nom}_autre") or plat.get(f"{nom}_other") or ""
+                valeurs = [{"answerText": choix.get(x, x), "value": {"ord": int(x) if x.isdigit() else None, "other": autre}}
+                           for x in (str(v).split() if type_.startswith("select_multiple") else [str(v)])]
+            else:
+                valeurs = [{"answerText": str(v), "value": {"text": str(v)}}]
+            jeu.append({"questionCode": nom, "questionText": libelle, "answerValues": valeurs})
+        debut = pd.to_datetime(plat.get("start"), errors="coerce", utc=True)
+        fin = pd.to_datetime(plat.get("end") or plat.get("_submission_time"), errors="coerce", utc=True)
+        reponses.append({"responseID": str(plat.get("_id", "")), "responseStatus": "completed",
+                         "utctimestamp": int(fin.timestamp() * 1000) if not pd.isna(fin) else None,
+                         "timeTaken": int((fin - debut).total_seconds()) if not (pd.isna(fin) or pd.isna(debut)) else 0, "responseSet": jeu})
+    return reponses, questions
+
+
 def importer_kobo(projet, serveur, jeton, asset, source=None):
-    """Récupère les soumissions via l'API v2 de KoboToolbox dans une source ; renvoie (nombre, serveur, asset UID)."""
+    """Récupère les soumissions via l'API v2 de KoboToolbox dans une source ; renvoie (nombre, serveur, asset UID).
+    Un formulaire qui n'emploie pas les codes de la plateforme est converti par les libellés, comme QuestionPro."""
+    from .. import indice_hc
     lien = asset if str(asset).startswith("http") else ""
     serveur, asset = resoudre_kobo(serveur, jeton, asset)
     res = _kobo_json(f"{serveur.rstrip('/')}/api/v2/assets/{asset}/data.json?limit=30000", jeton)
-    df = pd.DataFrame(res.get("results", [])).fillna("").astype(str)  # sans fillna, les champs absents deviendraient « nan »
+    resultats = res.get("results", [])
+    df = pd.DataFrame(resultats).fillna("").astype(str)  # sans fillna, les champs absents deviendraient « nan »
     df = _nettoyer_colonnes(df)
     s = source or source_pour(projet, "kobo", identifiant=asset)
     s["config"].update({"serveur": serveur, "asset": asset, "lien": lien or s["config"].get("lien", "")})
+    quest = projet["etapes"]["questionnaire"].get("data") or {}
+    brut = dossier_sources(projet) / f"{s['id']}_questionpro.json"
+    if resultats and _codes_etrangers(df, quest):
+        contenu = _kobo_json(f"{serveur.rstrip('/')}/api/v2/assets/{asset}/", jeton).get("content", {})
+        reponses, questions = kobo_en_reponses(resultats, contenu)
+        df, _, ignorees = convertir_questionpro(reponses, quest)
+        s["config"]["conversion"] = "libellés"
+        s["ignorees"] = sorted(ignorees)[:20]
+        try:  # rangs des réponses : l'Indice H&C se calcule aussi sur ce formulaire
+            indice_hc.enregistrer_reponses(projet, reponses, questions, brut)
+        except Exception:
+            pass
+    else:
+        s["config"].pop("conversion", None)
+        if brut.exists():
+            brut.unlink()
     enregistrer_source(projet, s, df)
     return len(df), serveur, asset
 

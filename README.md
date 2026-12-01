@@ -115,7 +115,9 @@ identifiant, celles des suivantes reçoivent un préfixe (K2-, Q3-…) pour qu'a
 resynchronisation automatique passe sur chaque source ; une source en erreur n'empêche pas les autres. Le tableau de bord
 détaille les réponses par source, comme la **note de suivi** (tableau « Réalisation par source de collecte » : reçus,
 valides, écartés, part des valides) ; le **rapport d'analyse** présente les résultats sans distinguer les sources.
-L'Indice H&C réunit les réponses de toutes les sources QuestionPro. Une source se
+Un formulaire Kobo construit hors de la plateforme (réponses numérotées 1, 2, 3… au lieu des codes de la plateforme)
+est converti par les libellés, comme QuestionPro : pays, profils, réponses, consentement, enquêteurs et durées sont
+retrouvés, et ses réponses alimentent aussi l'Indice H&C. L'Indice H&C réunit les réponses de toutes les sources. Une source se
 renomme ou se retire (ses réponses sortent alors de la base). Une étude d'avant les sources multiples est reprise telle
 quelle : sa source unique devient la première de la liste.
 
