@@ -185,6 +185,24 @@ def _total(libelles, lignes):
     return libelles + [f"**{v}**" for v in _suivi(obj, rea)]
 
 
+def _par_source(s):
+    """Répartition par source de collecte (plateformes ou comptes additionnés) : seulement dans la note de suivi,
+    quand l'enquête a plusieurs sources ; le rapport présente les résultats sans distinguer les sources."""
+    sources = s.get("par_source") or []
+    if len(sources) < 2:
+        return []
+    lignes = [[x["source"], nombre(x["recus"], 0), nombre(x["valides"], 0), nombre(x["recus"] - x["valides"], 0), pct(x.get("part", 0))]
+              for x in sources]
+    lignes.append(["**Total**", f"**{nombre(sum(x['recus'] for x in sources), 0)}**", f"**{nombre(sum(x['valides'] for x in sources), 0)}**",
+                   f"**{nombre(sum(x['recus'] - x['valides'] for x in sources), 0)}**", "**100 %**"])
+    principale = max(sources, key=lambda x: x["valides"])
+    return [
+        tableau(["Source de collecte", "Reçus", "Valides", "Écartés", "Part des valides"], lignes, "Réalisation par source de collecte", [2.8, 0.8, 0.8, 0.8, 1]),
+        p(f"Les réponses proviennent de {len(sources)} sources de collecte, additionnées dans une même base ; "
+          f"« {principale['source']} » apporte {pct(principale.get('part', 0))} des questionnaires valides."),
+    ]
+
+
 def construire_docs(projet, data, stats):
     fiche = projet["fiche"]
     if not stats:
@@ -229,7 +247,7 @@ def construire_docs(projet, data, stats):
                     + [_total(["**Total**"], s["par_profil"])], "Réalisation par profil"),
             tableau([Z, "Profil"] + COLONNES_SUIVI, [[q["zone"], q["profil"]] + _suivi(q["objectif"], q["realise"]) for q in s["quotas"]]
                     + [_total(["**Total**", ""], s["quotas"])], f"Atteinte des quotas {Z.lower()} × profil", taille=9),
-        ], source="auto"),
+        ] + _par_source(s), source="auto"),
         section("enqueteurs", "3. Performance des enquêteurs", [
             tableau(["Enquêteur", Z] + COLONNES_SUIVI,
                     [[e["nom"], e["zone"]] + _suivi(e["objectif"], e["realise"]) for e in s["par_enqueteur"]]
