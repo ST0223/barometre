@@ -1615,11 +1615,12 @@ function ongletImport(z, e) {
     <div class="lib" style="margin-bottom:6px">Sources de la collecte ${liste.length ? `<span class="ex">${liste.length} source${liste.length > 1 ? "s" : ""}, additionnées dans une même base</span>` : ""}</div>
     ${liste.length ? `<div class="liste-sources">${liste.map((s) => {
       const [nom, logo, cls] = TYPES_SOURCE[s.type] || ["Source", "", "fic"];
-      const cle = s.type === "fichier" ? "" : cleSourceConnue(s) ? `<span class="tag">${ico("lock")} clé mémorisée</span>` : `<span class="tag manuel">clé à saisir</span>`;
+      const cle = s.type === "fichier" ? "" : cleSourceConnue(s) || (s.type === "kobo" && liste.some((x) => x.type === "kobo" && cleSourceConnue(x))) ? `<span class="tag">${ico("lock")} clé mémorisée</span>` : `<span class="tag manuel">clé à saisir</span>`;
       return `<div class="src-ligne" data-src="${esc(s.id)}">
         <span class="source-logo ${cls}">${logo || ico("upload")}</span>
         <div class="src-info"><input class="saisie petite src-nom" data-src-nom="${esc(s.id)}" value="${esc(s.libelle)}" aria-label="Nom de la source">
-          <small>${esc(nom)} · ${esc(ident(s))}${s.prefixe ? ` · identifiants préfixés « ${esc(s.prefixe)} »` : ""}</small></div>
+          <small>${esc(nom)} · ${esc(ident(s))}${s.prefixe ? ` · identifiants préfixés « ${esc(s.prefixe)} »` : ""}</small>
+          ${s.type === "kobo" ? `<input class="saisie petite src-lien" data-src-lien="${esc(s.id)}" value="${esc(s.config.lien || s.config.asset || "")}" placeholder="Lien du formulaire (ee.kobotoolbox.org/x/…)" title="Nouveau lien du formulaire : la clé du compte est conservée ; s'il s'agit d'un autre formulaire, ses réponses s'ajoutent dans une source à part">` : ""}</div>
         <div class="src-chiffres"><b>${nf(s.n || 0, 0)}</b><small>réponses${s.maj ? ` · ${heureFr(s.maj)}` : ""}</small></div>
         <div class="src-actions">${cle}
           ${s.type === "fichier" ? "" : `<input class="saisie petite" type="password" data-src-cle="${esc(s.id)}" placeholder="${cleSourceConnue(s) ? "Nouvelle clé (facultatif)" : s.type === "kobo" ? "Jeton API de ce compte" : "Clé API de ce compte"}">
@@ -1634,7 +1635,7 @@ function ongletImport(z, e) {
           <input class="saisie petite" id="k-nom" placeholder="Nom de la source, ex. Kobo — compte d'Awa">
           <input class="saisie petite" id="k-serveur" value="${esc(kobo0.serveur || "https://kf.kobotoolbox.org")}" placeholder="Serveur">
           <input class="saisie petite" id="k-asset" value="${esc(kobo0.lien || kobo0.asset || "")}" placeholder="Lien du formulaire (ee.kobotoolbox.org/x/…) ou asset UID">
-          <input class="saisie petite" id="k-jeton" type="password" placeholder="Jeton API du compte qui possède le formulaire">
+          <input class="saisie petite" id="k-jeton" type="password" placeholder="${liste.some((x) => x.type === "kobo" && cleSourceConnue(x)) ? "Jeton API (facultatif : celui du compte déjà branché est repris)" : "Jeton API du compte qui possède le formulaire"}">
           <label class="bascule" style="font-size:12.5px"><input type="checkbox" id="k-memo" checked> Mémoriser le jeton de cette source sur ce poste</label>
           <small class="aide">Jeton : sur Kobo, menu du compte › <b>Paramètres du compte › Sécurité › Clé API</b>.</small>
           <button class="btn btn-petit" id="k-sync">${ico("plus")} Ajouter et synchroniser</button></div>`;
@@ -1685,7 +1686,9 @@ function ongletImport(z, e) {
   z.querySelectorAll("[data-src-sync]").forEach((b) => (b.onclick = () => occupe(b, async () => {
     const s = liste.find((x) => x.id === b.dataset.srcSync);
     const cle = (z.querySelector(`[data-src-cle="${s.id}"]`) || {}).value || "";
-    const corps = s.type === "kobo" ? { source: s.id, jeton: cle, memoriser: true } : { source: s.id, cle, memoriser: true };
+    const lien = ((z.querySelector(`[data-src-lien="${s.id}"]`) || {}).value || "").trim();
+    const corps = s.type === "kobo" ? { source: s.id, jeton: cle, memoriser: true, ...(lien && lien !== (s.config.lien || s.config.asset || "") ? { asset: lien } : {}) }
+      : { source: s.id, cle, memoriser: true };
     fini(await api("POST", `/api/projets/${slug}/collecte/${s.type}`, corps), `Source « ${s.libelle} » synchronisée.`);
   })));
   z.querySelectorAll("[data-src-nom]").forEach((i) => (i.onchange = async () => {

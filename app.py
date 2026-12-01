@@ -514,11 +514,15 @@ def importer(slug):
 
 
 # ------------------------------------------------------------------ clés des sources (comptes individuels)
-def _cle_source(slug, s, saisie=""):
-    """Clé de la source : celle saisie, sinon celle mémorisée pour cette source, sinon la clé générale du poste."""
+def _cle_source(slug, s, saisie="", projet=None):
+    """Clé de la source : celle saisie, sinon celle mémorisée pour cette source, sinon celle d'une autre source du même
+    type de l'étude (même compte : la clé ne change pas quand seul le lien du formulaire change), sinon la clé générale."""
     params = charger_parametres()
+    cles = params.get("cles_sources") or {}
     globale = params.get("kobo_jeton" if s["type"] == "kobo" else "questionpro_cle", "")
-    return (saisie or "").strip() or (params.get("cles_sources") or {}).get(f"{slug}/{s['id']}", "") or globale
+    voisine = next((cles.get(f"{slug}/{x['id']}") for x in (collecte.sources(projet) if projet else [])
+                    if x["type"] == s["type"] and x["id"] != s["id"] and cles.get(f"{slug}/{x['id']}")), "")
+    return (saisie or "").strip() or cles.get(f"{slug}/{s['id']}", "") or voisine or globale
 
 
 def _memoriser_cle(slug, s, cle):
@@ -572,14 +576,32 @@ def kobo(slug):
     c = request.get_json(force=True)
     s = collecte.source_pour(p, "kobo", c.get("source") or None, c.get("libelle"), (c.get("asset") or "").strip() or None)
     reference = (c.get("asset") or "").strip() or s["config"].get("lien") or s["config"].get("asset", "")
-    jeton = _cle_source(slug, s, c.get("jeton"))
+    jeton = _cle_source(slug, s, c.get("jeton"), p)
     if not (jeton and reference):
         if not s.get("n"):
             collecte.sources(p).remove(s)
         return jsonify({"erreur": "Le lien du formulaire (ou son identifiant) et le jeton API Kobo de ce compte sont requis."}), 400
-    store.journaliser(p, _sync_kobo(p, s, c.get("serveur") or s["config"].get("serveur"), jeton, reference))
-    if c.get("memoriser", True) and (c.get("jeton") or "").strip():
-        _memoriser_cle(slug, s, jeton)
+    serveur = c.get("serveur") or s["config"].get("serveur")
+    # nouveau lien : même formulaire Kobo (redéploiement) → même source, sans doublon ; autre formulaire → source à part,
+    # pour garder les réponses déjà reçues sur l'ancien
+    try:
+        serveur, uid = collecte.resoudre_kobo(serveur or "https://kf.kobotoolbox.org", jeton, reference)
+    except Exception:
+        uid = None  # l'erreur est rapportée par la synchronisation
+    if uid:
+        meme = next((x for x in collecte.sources(p) if x["type"] == "kobo" and x["id"] != s["id"] and x["config"].get("asset") == uid), None)
+        if meme and not s.get("n"):
+            collecte.sources(p).remove(s)
+            s = meme
+        elif s.get("n") and s["config"].get("asset") and s["config"]["asset"] != uid:
+            ancienne = s
+            s = collecte.source_pour(p, "kobo", libelle=f"{ancienne['libelle'][:44]} (autre formulaire)")
+            s["config"]["serveur"] = ancienne["config"].get("serveur", serveur)
+        if str(reference).startswith("http"):
+            s["config"]["lien"] = reference
+    store.journaliser(p, _sync_kobo(p, s, serveur, jeton, reference))
+    if c.get("memoriser", True):
+        _memoriser_cle(slug, s, jeton)  # clé saisie ou reprise du même compte : resynchronisation automatique
     moteur.rafraichir_collecte(p)
     return ok(p)
 
@@ -606,7 +628,7 @@ def questionpro(slug):
     s = collecte.source_pour(p, "questionpro", c.get("source") or None, c.get("libelle"), enquete or None)
     enquete = enquete or s["config"].get("enquete", "")
     env = (c.get("env") or s["config"].get("env") or "com").strip()
-    cle = _cle_source(slug, s, c.get("cle"))
+    cle = _cle_source(slug, s, c.get("cle"), p)
     if not (cle and enquete):
         if not s.get("n"):
             collecte.sources(p).remove(s)
@@ -672,7 +694,7 @@ def actualiser(slug):
     for s in list(collecte.sources(p)) if not d.get("test") else []:
         if s["type"] == "fichier":
             continue
-        cle = _cle_source(slug, s)
+        cle = _cle_source(slug, s, projet=p)
         cfg = s["config"]
         try:
             if s["type"] == "kobo" and cle and (cfg.get("asset") or cfg.get("lien")):

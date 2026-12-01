@@ -545,3 +545,5 @@ body.ia-ouvert .toasts { right: 440px; }
 .src-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .src-actions .saisie { width: 170px; }
 @media (max-width: 900px) { .src-ligne { grid-template-columns: auto 1fr; } .src-chiffres { align-items: flex-start; } .src-actions { grid-column: 1 / -1; justify-content: flex-start; } }
+
+.src-lien { margin-top: 4px; font-size: 12px; max-width: 420px; }
