@@ -15,6 +15,10 @@ from .config import auteur_fichiers
 from .outils import fcfa, nombre
 
 
+def _n(texte):
+    return " ".join(str(texte or "").lower().split())
+
+
 def calculer(projet):
     ech = projet["etapes"]["echantillonnage"].get("data") or {}
     quest = projet["etapes"]["questionnaire"].get("data") or {}
@@ -63,16 +67,25 @@ def calculer(projet):
                                 int(jours_code.get(m["code"].lower(), 0)), c, True))
     else:
         # collecteurs connus par le nom saisi dans l'outil : à cocher « sous contrat » un par un
-        noms = {}
+        # collecteurs connus par le nom saisi dans l'outil : ceux de la liste du formulaire sont sous contrat par défaut,
+        # ceux écrits après « Autre enquêteur (à préciser) » ne le sont pas (à cocher un par un)
+        noms, hors_liste = {}, set()
+        q_enq = next((x for x in quest["questions_plates"] if x["id"] == "id_enqueteur"), {})
+        noms.update({m["code"].lower(): m["label"] for m in q_enq.get("modalites") or []})
         if df is not None and not df.empty:
             col = "enqueteur" if "enqueteur" in df else collecte.variables_cles(quest)[0]
             if col in df:
                 for x in df[col].fillna("").astype(str).str.strip():
                     noms.setdefault(x.lower(), x)
+                if "enqueteur_hors_liste" in df:
+                    hors_liste = set(df.loc[df["enqueteur_hors_liste"] == "oui", col].fillna("").astype(str).str.strip().str.lower())
+        connus = {_n(m["label"]) for m in q_enq.get("modalites") or [] if m["code"] not in ("autre", "autre_hors")}
         for cle, nb in sorted(par_code.items(), key=lambda kv: (-kv[1], kv[0])):
             if not cle:
                 continue  # questionnaires sans collecteur renseigné : personne à payer
-            lignes.append(ligne(cle, noms.get(cle, cle), "", "", "Collecteur", int(nb), int(jours_code.get(cle, 0)), {}, False))
+            liste = cle not in hors_liste and (_n(noms.get(cle, cle)) in connus or cle in {m["code"].lower() for m in q_enq.get("modalites") or []})
+            lignes.append(ligne(cle, noms.get(cle, cle), "", "", "Collecteur" if liste else "Hors liste", int(nb),
+                                int(jours_code.get(cle, 0)), {}, liste))
     sans_collecteur = int(par_code.get("", 0))
     return {"lignes": lignes, "tarif": tarif, "remu": remu, "dotation": dotation, "forfait": forfait,
             "total": sum(l["total"] for l in lignes), "sans_collecteur": sans_collecteur,

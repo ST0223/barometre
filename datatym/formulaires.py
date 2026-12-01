@@ -62,6 +62,9 @@ def liste_enqueteurs(chemin, quest, enqueteurs=None):
     else:
         q = _q_par_id(quest).get("id_enqueteur")
         lignes = [(m["code"], m["label"], "", "principal") for m in (q or {}).get("modalites", [])]
+    lignes = [l for l in lignes if not str(l[0]).lower().startswith("enq") or enqueteurs]  # plus de codes provisoires Enq1, Enq2…
+    if not any(str(l[0]) == "autre" for l in lignes):
+        lignes.append(("autre", "Autre enquêteur (à préciser)", "", "autre"))
     with open(chemin, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["name", "label", "superviseur", "categorie"])
@@ -83,6 +86,7 @@ def dictionnaire(chemin, quest, cadrage):
         lignes.append([q["var"], q["texte"], q["type"], mods, f"{ind} {inds[ind]['libelle']}" if ind in inds else "",
                        q["section"], q.get("condition", ""), ", ".join(lib.get(c, c) for c in q["profils"]) if q.get("profils") else "Tous"])
         if q["id"] == "id_enqueteur":
+            lignes.append([f"{q['var']}_autre", "Nom de l'enquêteur hors liste", "text", "", "", q["section"], f"Si Autre enquêteur en {q['num']}", ""])
             for suffixe, sens in (("nom", "Nom de l'enquêteur"), ("sup", "Superviseur de l'enquêteur"), ("cat", "Catégorie de l'enquêteur")):
                 lignes.append([f"{q['var']}_{suffixe}", f"{sens} (lu dans {FICHIER_ENQUETEURS})", "calculate", "", "", q["section"], "", ""])
         if q["type"] == "select_multiple":
@@ -196,6 +200,8 @@ def xlsform(chemin, projet, quest, cadrage=None, enqueteurs=None):
         if q["id"] == "id_enqueteur":
             ligne(type=f"select_one_from_file {FICHIER_ENQUETEURS}", name=var, label=label, appearance="minimal",
                   hint=q.get("consigne", "").replace(" Liste mise à jour à l'étape échantillonnage.", ""), **req)
+            ligne(type="text", name=f"{var}_autre", label="Précisez le nom de l'enquêteur", relevant=f"${{{var}}} = 'autre'",
+                  required="yes", required_message=OBLIGATOIRE)
             for suffixe, colonne in (("nom", "label"), ("sup", "superviseur"), ("cat", "categorie")):
                 ligne(type="calculate", name=f"{var}_{suffixe}",
                       calculation=f"pulldata('{FICHIER_ENQUETEURS[:-4]}', '{colonne}', 'name', ${{{var}}})")

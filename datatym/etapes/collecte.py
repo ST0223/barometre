@@ -68,10 +68,27 @@ def _avec_consentement_et_duree(df, quest):
     v = variable_consentement(quest)
     if v != "consentement" and v in df and "consentement" not in df:
         df["consentement"] = df[v]
+    _enqueteur_autre(df, quest)
     if "duree_minutes" not in df and "start" in df and "end" in df:
         debut = pd.to_datetime(df["start"], errors="coerce", utc=True)
         fin = pd.to_datetime(df["end"], errors="coerce", utc=True)
         df["duree_minutes"] = ((fin - debut).dt.total_seconds() / 60).round(1).astype(str).replace("nan", "")
+    return df
+
+
+def _enqueteur_autre(df, quest):
+    """« Autre enquêteur (à préciser) » : le nom écrit dans le champ texte devient le collecteur de la réponse,
+    marqué hors liste (colonne « enqueteur_hors_liste ») : il n'est pas sous contrat par défaut au paiement."""
+    v_enq = variables_cles(quest)[0]
+    if not v_enq or v_enq not in df or f"{v_enq}_autre" not in df:
+        return df
+    nom = df[f"{v_enq}_autre"].fillna("").astype(str).map(lambda x: " ".join(x.split()))
+    autre = df[v_enq].astype(str).str.strip().str.lower().isin(["autre", "autre_hors"]) & (nom != "")
+    if autre.any():
+        df.loc[autre, v_enq] = nom[autre]
+        if "enqueteur" in df:
+            df.loc[autre, "enqueteur"] = nom[autre]
+        df["enqueteur_hors_liste"] = df.get("enqueteur_hors_liste", pd.Series([""] * len(df), index=df.index)).where(~autre, "oui")
     return df
 
 
@@ -474,9 +491,15 @@ def convertir_questionpro(reponses, quest):
             for v in valeurs:
                 val = v.get("value") or {}
                 if q["id"] == "id_enqueteur" and q["type"] == "select_one":
-                    # collecteur : son code s'il figure au plan, sinon son nom tel que saisi dans l'outil
+                    # collecteur : son code s'il figure au plan, sinon son nom tel que saisi dans l'outil ;
+                    # « Autre enquêteur (à préciser) » : le nom écrit dans le champ texte, marqué hors liste
                     nom = " ".join(re.sub(r"\s*\(.*?\)\s*", " ", str(v.get("answerText") or "")).split())
-                    codes.append(correspondance(nom, mods) or nom)
+                    precise = " ".join(str(val.get("other") or "").split())
+                    if _norm(nom).startswith("autre") and precise:
+                        codes.append(precise)
+                        ligne["enqueteur_hors_liste"] = "oui"
+                    else:
+                        codes.append(correspondance(nom, mods) or nom)
                     continue
                 if q["type"] in ("select_one", "select_multiple"):
                     code = correspondance(v.get("answerText"), mods)
@@ -687,6 +710,8 @@ def collecteurs(df, v, quest, ech):
     if col not in df:
         return []
     noms = {m["code"].lower(): m["nom"] for m in ech["enqueteurs"]}  # QuestionPro remonte custom1 en minuscules
+    noms.update({m["code"].lower(): m["label"] for x in quest["questions_plates"] if x["id"] == "id_enqueteur"
+                 for m in x.get("modalites") or [] if m["code"] not in ("autre", "autre_hors") and m["code"].lower() not in noms})
     q_zone = next((x for x in quest["questions_plates"] if x["id"] == "id_zone"), {})
     lib_zone = {m["code"]: m["label"] for m in q_zone.get("modalites", [])}
     res = []

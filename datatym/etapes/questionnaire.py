@@ -32,11 +32,16 @@ def _q(id_, texte, type_, mods=None, **kw):
     return q
 
 
+# seule réponse fixe de la question enquêteur : la liste nominative vient des RH (fichier liste_enqueteurs.csv)
+AUTRE_ENQUETEUR = {"code": "autre", "label": "Autre enquêteur (à préciser)"}
+CONSIGNE_ENQUETEUR = ("Rempli par l'enquêteur, ne pas lire. Liste des enquêteurs produite à l'étape Échantillonnage, après import "
+                      "de la liste des RH ; « Autre enquêteur » ouvre un champ pour écrire son nom.")
+
+
 def questions_identification(fiche, profils, secteurs, domaine):
-    n_enq = nb_enqueteurs_estime(fiche)
     qs = [
-        _q("id_enqueteur", "Enquêteur Datatym", "select_one", [{"code": f"enq{k}", "label": f"Enq{k}"} for k in range(1, n_enq + 1)],
-           fixe=True, terrain_seul=True, consigne="Rempli par l'enquêteur, ne pas lire. Liste mise à jour à l'étape échantillonnage."),
+        _q("id_enqueteur", "Enquêteur Datatym", "select_one", [dict(AUTRE_ENQUETEUR)],
+           fixe=True, terrain_seul=True, consigne=CONSIGNE_ENQUETEUR),
         _q("id_zone", "Dans quel pays se situe votre structure ?" if sont_des_pays(fiche["zones"]) else "Dans quelle zone se situe votre structure ?",
            "select_one", [{"code": code_zone(z), "label": z} for z in decouper(fiche["zones"])], fixe=True,
            consigne="Ne pas lire : cocher le pays d'enquête." if sont_des_pays(fiche["zones"]) else "Ne pas lire : cocher la zone d'enquête."),
@@ -166,6 +171,12 @@ def numeroter(sections, profils):
         n = 0
         for q in s["ids"]:
             n += 1
+            if q["id"] == "id_enqueteur" and not q.get("var_source"):
+                # plus de codes provisoires Enq1, Enq2… : liste des RH (échantillonnage) + « Autre enquêteur (à préciser) »
+                mods = [m for m in q.get("modalites") or [] if not re.fullmatch(r"enq\d+", str(m.get("code", "")))]
+                q["modalites"] = mods if any(m["code"] == "autre" for m in mods) else mods + [dict(AUTRE_ENQUETEUR)]
+                if "Liste mise à jour à l'étape échantillonnage" in (q.get("consigne") or ""):
+                    q["consigne"] = CONSIGNE_ENQUETEUR
             if q.get("var_source"):  # formulaire fourni : nom et numéro du script conservés
                 q["num"], q["var"] = q.get("num_source") or q["var_source"].upper(), q["var_source"]
             else:
