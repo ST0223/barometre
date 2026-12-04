@@ -24,7 +24,9 @@ EXCLURE = "_exclure"               # correction qui écarte toute la réponse
 
 
 def donnees(projet):
-    return (projet["etapes"]["collecte"].get("data") or {}).setdefault("apurement", {"corrections": [], "recodages": {}, "figee": None})
+    a = (projet["etapes"]["collecte"].get("data") or {}).setdefault("apurement", {"corrections": [], "recodages": {}, "figee": None})
+    a.setdefault("collecteurs", {})  # nom saisi (clé normalisée) → {"vers": nom retenu, "hors_liste": bool}
+    return a
 
 
 def chemin_finale(projet):
@@ -49,8 +51,15 @@ def actives(projet):
     return [c for c in donnees(projet)["corrections"] if not c.get("annulee")]
 
 
-def appliquer(projet, df, exclure=True, recoder=True):
-    """Rejoue le journal sur la base : réponses écartées, valeurs corrigées, « Autre » recodés."""
+def _colonnes_collecteur(projet, df):
+    from .etapes.collecte import variables_cles
+    v_enq = variables_cles(_quest(projet))[0]
+    return [c for c in dict.fromkeys(["enqueteur", v_enq]) if c and c in df]
+
+
+def appliquer(projet, df, exclure=True, recoder=True, regrouper=True):
+    """Rejoue le journal sur la base : réponses écartées, valeurs corrigées, « Autre » recodés, noms de collecteurs
+    regroupés (un même enquêteur écrit de plusieurs façons après « Autre enquêteur ») sous le nom retenu."""
     a = ((projet["etapes"]["collecte"].get("data") or {}).get("apurement")) or {}
     corrections = [c for c in a.get("corrections") or [] if not c.get("annulee")]
     if df is None or df.empty or "_id" not in df:
@@ -66,6 +75,17 @@ def appliquer(projet, df, exclure=True, recoder=True):
             if c["var"] not in df:
                 df[c["var"]] = ""
             df.loc[ids == c["id"], c["var"]] = c["apres"]
+    table = (a.get("collecteurs") or {}) if regrouper else {}
+    if table:
+        cols = _colonnes_collecteur(projet, df)
+        for col in cols:
+            cles = df[col].astype(str).map(_norm)
+            for cle, r in table.items():
+                m = cles == cle
+                if m.any():
+                    df.loc[m, col] = r["vers"]
+                    if col == cols[0] and "enqueteur_hors_liste" in df:
+                        df.loc[m, "enqueteur_hors_liste"] = "oui" if r.get("hors_liste") else ""
     if recoder:
         types = {q["var"]: q["type"] for q in _quest(projet).get("questions_plates") or []}
         for var, table in (a.get("recodages") or {}).items():
@@ -141,6 +161,82 @@ def recoder(projet, var, cle, code):
         table[cle] = code
     else:
         table.pop(cle, None)
+
+
+def _jetons(nom):
+    return [j for j in _norm(nom).split() if len(j) > 1]
+
+
+def _proches(a, b):
+    """Deux écritures d'un même nom : mêmes mots dans un autre ordre, l'un contenu dans l'autre (« Bouam alice » et
+    « DIYOUBA Bouam Alice »), ou mêmes mots à une lettre près (« Kalifa » et « Khalifa »)."""
+    A, B = set(_jetons(a)), set(_jetons(b))
+    if not A or not B or A == B:
+        return bool(A) and A == B
+    if A <= B or B <= A:
+        return True
+
+    def une_lettre(x, y):
+        if abs(len(x) - len(y)) > 1 or min(len(x), len(y)) < 4:
+            return False
+        if len(x) == len(y):
+            return sum(c != d for c, d in zip(x, y)) <= 1
+        court, long_ = sorted((x, y), key=len)
+        return any(long_[:i] + long_[i + 1:] == court for i in range(len(long_)))
+    return len(A) == len(B) and all(any(x == y or une_lettre(x, y) for y in B) for x in A)
+
+
+def collecteurs(projet):
+    """Noms de collecteurs tels qu'enregistrés, avec leur nombre de réponses, le regroupement choisi et une proposition
+    pour les noms qui semblent désigner le même enquêteur (le nom de la liste du formulaire est préféré)."""
+    from .etapes import collecte
+    df = collecte.lire(projet, apurer=False)
+    if df is None or df.empty:
+        return []
+    df = appliquer(projet, df, recoder=False, regrouper=False)
+    cols = _colonnes_collecteur(projet, df)
+    if not cols:
+        return []
+    col = cols[0]
+    noms = df[col].fillna("").astype(str).map(lambda x: " ".join(html.unescape(x).split()))
+    hors = df.get("enqueteur_hors_liste", pd.Series([""] * len(df), index=df.index)).astype(str) == "oui"
+    stats = {}
+    for nom, h in zip(noms, hors):
+        if not nom:
+            continue
+        s = stats.setdefault(_norm(nom), {"nom": nom, "n": 0, "hors_liste": True})
+        s["n"] += 1
+        s["hors_liste"] = s["hors_liste"] and bool(h)
+    table = donnees(projet)["collecteurs"]
+    rang = lambda s: (not s["hors_liste"], s["n"], len(_jetons(s["nom"])), len(s["nom"]))
+    res = []
+    for cle, s in stats.items():
+        cibles = [t for c, t in stats.items() if c != cle and _proches(s["nom"], t["nom"]) and rang(t) > rang(s)]
+        meilleure = max(cibles, key=rang) if cibles else None
+        res.append({"cle": cle, "nom": s["nom"], "n": s["n"], "hors_liste": s["hors_liste"],
+                    "vers": (table.get(cle) or {}).get("vers", ""), "proposition": meilleure["nom"] if meilleure else ""})
+    res.sort(key=lambda x: (x["hors_liste"], -x["n"], x["nom"].lower()))
+    return res
+
+
+def regrouper(projet, nom, vers):
+    """Regroupe un nom de collecteur sous un autre (vers vide : annule le regroupement)."""
+    cle = _norm(nom)
+    if not cle:
+        raise ValueError("Nom de collecteur vide.")
+    table = donnees(projet)["collecteurs"]
+    if not vers:
+        table.pop(cle, None)
+        return None
+    cible = next((x for x in collecteurs(projet) if x["cle"] == _norm(vers)), None)
+    if cible is None or cible["cle"] == cle:
+        raise ValueError("Collecteur cible introuvable.")
+    # pas de chaîne : ce qui pointait vers le nom regroupé suit vers la nouvelle cible
+    for k, r in table.items():
+        if _norm(r["vers"]) == cle:
+            r["vers"] = cible["nom"]
+    table[cle] = {"vers": cible["vers"] or cible["nom"], "hors_liste": cible["hors_liste"]}
+    return table[cle]
 
 
 def _tel(x):

@@ -327,6 +327,7 @@ def apurement_etat(slug):
     """Réponses « Autre » à recoder, doublons à vérifier, journal et état de la base finale."""
     p = _projet(slug)
     return jsonify(propre({"autres": apurement.autres(p), "doublons": apurement.doublons(p), "controles": apurement.controles(p),
+                           "collecteurs": apurement.collecteurs(p),
                            "journal": apurement.donnees(p)["corrections"], "synthese": apurement.synthese(p)}))
 
 
@@ -350,6 +351,10 @@ def apurement_agir(slug, action):
             store.journaliser(p, f"Apurement : correction n° {x['n']} annulée.")
         elif action == "recoder":
             apurement.recoder(p, c.get("var"), c.get("cle"), c.get("code"))
+        elif action == "regrouper":
+            for nom, vers in (c.get("paires") or [[c.get("nom"), c.get("vers")]]):
+                x = apurement.regrouper(p, nom, vers)
+                store.journaliser(p, f"Apurement : collecteur « {nom} » " + (f"regroupé sous « {x['vers']} »." if x else "séparé à nouveau."))
         elif action == "figer":
             x = apurement.figer(p)
             store.journaliser(p, f"Base finale figée (version {x['version']}, {x['valides']} réponses valides).")

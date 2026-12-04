@@ -2065,8 +2065,11 @@ async function ongletApurement(z, e) {
   z.className = "carte-corps";
   z.innerHTML = `<div class="chargement"></div>`;
   let d;
+  const jeton = (z.dataset.rendu = String(Date.now() + Math.random()));
   try { d = await api("GET", `/api/projets/${p.slug}/apurement`); }
   catch (err) { z.innerHTML = `<div class="bandeau alerte">${ico("alert")}<div>${esc(err.message)}</div></div>`; return; }
+  // un affichage plus récent de l'onglet (après une action) a pris la place : celui-ci s'arrête
+  if (!z.isConnected || z.dataset.rendu !== jeton) return;
   if (!(e.data && e.data.stats)) {
     z.innerHTML = `<div class="vide">${ico("base")}<div>Aucune réponse importée : l'apurement commence dès la première synchronisation.</div></div>`;
     return;
@@ -2121,6 +2124,21 @@ async function ongletApurement(z, e) {
         <button class="btn btn-petit" data-ecarter="${esc(r.id)}" data-motif="${esc(`Doublon (${g.motif.toLowerCase()})`)}">${ico("trash")} Écarter</button></div>`).join("")}</td></tr>`).join("")}
     </tbody></table></div>` : `<div class="aide" style="margin-bottom:18px">Aucun doublon détecté (même téléphone, même entreprise et même fonction, ou réponses identiques).</div>`}
 
+    ${(() => {
+      const cs = d.collecteurs || [];
+      if (cs.length < 2) return "";
+      const props = cs.filter((c) => c.proposition && !c.vers);
+      return `<div class="lib" style="margin:8px 0 6px">Noms des collecteurs ${props.length ? `<span class="tag" style="color:var(--ambre)">${props.length} regroupement${props.length > 1 ? "s" : ""} proposé${props.length > 1 ? "s" : ""}</span>` : ""}</div>
+      <p class="aide" style="margin:0 0 8px">Un même enquêteur écrit de plusieurs façons après « Autre enquêteur » : regroupez ses noms sous un seul. Le tableau de bord, le suivi par collecteur et la paie suivent le nom retenu ; un nom regroupé sous un enquêteur de la liste passe sous contrat comme lui.</p>
+      ${props.length ? `<div class="actions" style="margin:0 0 10px"><button class="btn btn-petit" id="apu-regr-tout">${ico("check")} Appliquer les ${props.length} proposition${props.length > 1 ? "s" : ""}</button></div>` : ""}
+      <div class="grille-tab" style="margin-bottom:18px"><table><thead><tr><th>Nom enregistré</th><th style="width:80px">Réponses</th><th style="width:110px">Statut</th><th style="width:320px">Regrouper sous</th></tr></thead><tbody>
+        ${cs.map((c) => `<tr${c.proposition && !c.vers ? ' style="background:var(--ambre-50)"' : ""}><td><b>${esc(c.nom)}</b>${c.proposition && !c.vers ? `<div class="aide" style="font-size:11.5px">proposition : ${esc(c.proposition)}</div>` : ""}</td><td>${c.n}</td>
+          <td>${c.hors_liste ? '<span class="tag manuel">hors liste</span>' : '<span class="tag">liste</span>'}</td>
+          <td><select class="saisie petite" data-regr="${esc(c.nom)}"><option value="">— Nom distinct —</option>
+            ${cs.filter((x) => x.cle !== c.cle && !x.vers).map((x) => `<option value="${esc(x.nom)}" ${c.vers === x.nom ? "selected" : ""}>${esc(x.nom)}</option>`).join("")}</select></td></tr>`).join("")}
+      </tbody></table></div>`;
+    })()}
+
     ${blocControles(d.controles, parVar)}
 
     <div class="lib" style="margin:8px 0 6px" id="apu-form">Corriger ou écarter une réponse</div>
@@ -2162,6 +2180,10 @@ async function ongletApurement(z, e) {
       ex ? "Réponse écartée : le tableau de bord est recalculé." : "Correction enregistrée au journal.");
   });
   z.querySelectorAll("[data-recode]").forEach((s) => (s.onchange = () => action("recoder", { var: s.dataset.recode, cle: s.dataset.cle, code: s.value }, "Recodage enregistré.")));
+  z.querySelectorAll("[data-regr]").forEach((s) => (s.onchange = () => action("regrouper", { nom: s.dataset.regr, vers: s.value },
+    s.value ? `« ${s.dataset.regr} » regroupé sous « ${s.value} ».` : "Regroupement annulé.")));
+  if ($("#apu-regr-tout")) $("#apu-regr-tout").onclick = (ev) => occupe(ev.currentTarget, () => action("regrouper",
+    { paires: (d.collecteurs || []).filter((c) => c.proposition && !c.vers).map((c) => [c.nom, c.proposition]) }, "Noms de collecteurs regroupés."));
   z.querySelectorAll("[data-ecarter]").forEach((b) => (b.onclick = async () => {
     if (!(await confirmer("Écarter cette réponse ?", `La réponse ${b.dataset.ecarter} sera retirée de la base (résultats et paie). L'opération reste annulable depuis le journal.`, "Écarter", "btn-danger"))) return;
     action("corriger", { id: b.dataset.ecarter, var: "_exclure", motif: b.dataset.motif }, "Réponse écartée.");
