@@ -547,3 +547,15 @@ body.ia-ouvert .toasts { right: 440px; }
 @media (max-width: 900px) { .src-ligne { grid-template-columns: auto 1fr; } .src-chiffres { align-items: flex-start; } .src-actions { grid-column: 1 / -1; justify-content: flex-start; } }
 
 .src-lien { margin-top: 4px; font-size: 12px; max-width: 420px; }
+
+/* tableau de bord de collecte : blocs repliables, flèche à droite */
+details.pli { margin-bottom: 16px; }
+.grille-plis { align-items: start; }
+.grille-plis details.pli { margin-bottom: 0; }
+.pli > summary { cursor: pointer; list-style: none; user-select: none; justify-content: flex-start; }
+.pli > summary::-webkit-details-marker { display: none; }
+.pli > summary h3 { flex: 1; }
+.pli > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 6px; border-right: 2px solid var(--texte-3); border-bottom: 2px solid var(--texte-3); transform: rotate(45deg); transition: transform .2s ease; }
+.pli[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+.pli:not([open]) > summary { border-bottom: none; }
+.pli > summary:hover h3 { color: var(--bleu); }

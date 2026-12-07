@@ -1758,6 +1758,10 @@ function ongletTableau(z, e) {
   const sects = [...new Set(croix.map((q) => q.secteur))];
   const court = (l) => l.split(/ – | \(/)[0];
   const absentes = s.variables_absentes || [];
+  // blocs repliables : fermés par défaut, l'état ouvert est gardé pendant la session (resynchronisation comprise)
+  S.tbPlis = S.tbPlis || {};
+  const pli = (id, titre, aide, corps, cls = "carte-corps") => `<details class="carte pli" data-pli="${id}" ${S.tbPlis[id] ? "open" : ""}>
+    <summary class="carte-titre"><h3>${titre}</h3>${aide ? `<span class="aide" style="font-size:11.5px">${aide}</span>` : ""}</summary><div class="${cls}">${corps}</div></details>`;
   z.innerHTML = `
     ${s.donnees_perimees || (s.donnees_perimees == null && absentes.length >= Math.max(3, 0.1 * (s.nb_variables || 0))) ? `<div class="bandeau alerte">${ico("alert")}<div><b>Ces données ont été collectées avec une version antérieure du questionnaire</b> (avant un changement de thème ou d'indicateurs) : les réponses ne correspondent plus aux questions actuelles. Réimportez les données du formulaire à jour, ou régénérez les données de test, avant la note de suivi et le rapport.</div></div>` : ""}
     <div class="aide" style="margin-bottom:12px;font-size:12.5px">Situation au ${dateFr(s.reference)} · jour ${s.jour_index} sur ${s.nb_jours} · dernière synchronisation ${heureFr(s.maj)}
@@ -1780,11 +1784,6 @@ function ongletTableau(z, e) {
       <div class="carte kpi"><div class="t">Taux de validité</div><div class="v" data-compte="${s.taux_completion}" data-dec="1" data-suffixe=" %">0</div><div class="s">${s.realise} valides sur ${s.brut} reçus</div></div>
       <div class="carte kpi"><div class="t">Durée médiane</div><div class="v" ${s.duree_mediane != null ? `data-compte="${s.duree_mediane}" data-dec="1" data-suffixe=" min"` : ""}>–</div><div class="s">plafond 15 min</div></div>
     </div>`}
-    ${(s.par_source || []).length ? `<div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>Par source de collecte</h3><span class="aide" style="font-size:11.5px">${qc && s.valides != null ? "retenus / reçus ; part des retenus" : "valides / reçus ; part des valides"}</span></div>
-      <div class="carte-corps barres">${s.par_source.map((x) => `<div class="barre-l"><span class="lbl" title="${esc(x.source)}">${esc(x.source)}</span><span class="piste"><i class="ok" style="width:${Math.min(100, x.part || 0)}%"></i></span><span class="chf">${x.valides} / ${x.recus} · ${nf(x.part || 0, 0)} %</span></div>`).join("")}</div></div>` : ""}
-    <div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>Avancement cumulé</h3>
-      <div class="legende-graph"><span><i style="background:var(--encre)"></i>Prévu</span><span><i style="background:var(--bleu)"></i>Réalisé</span></div></div>
-      <div class="carte-corps">${graphCumul(s)}</div></div>
     ${(s.par_zone || []).some((x) => typeof CARTE_AFRIQUE !== "undefined" && CARTE_AFRIQUE.pays[x.code]) ? `
     <div class="grille-tb grille-carte">
       <div class="carte"><div class="carte-titre"><h3>Carte des pays</h3><span class="aide" style="font-size:11.5px">part de l'objectif atteinte</span></div>
@@ -1792,29 +1791,30 @@ function ongletTableau(z, e) {
       <div class="carte"><div class="carte-titre"><h3>Par pays</h3></div>
         <div class="carte-corps barres">${[...s.par_zone].sort((a, b) => b.taux - a.taux).map((x) => barre(x.zone, x.realise, x.objectif)).join("")}</div></div>
     </div>` : ""}
-    <div class="grille-tb">
-      ${(s.par_secteur || []).length ? `<div class="carte"><div class="carte-titre"><h3>Par secteur</h3><span class="aide" style="font-size:11.5px">objectif réparti à parts égales</span></div>
-        <div class="carte-corps barres">${[...s.par_secteur].sort((a, b) => b.realise - a.realise).map((x) => barre(x.secteur, x.realise, x.objectif)).join("")}</div></div>` : ""}
-      <div class="carte"><div class="carte-titre"><h3>Par profil de dirigeant</h3></div>
-        <div class="carte-corps barres">${s.par_profil.map((x) => barre(x.profil, x.realise, x.objectif)).join("")}
-          ${qc && s.hors_cible && s.valides == null ? `<p class="aide" style="margin:6px 0 0;font-size:12px">${s.hors_cible} réponse(s) hors cible (autre fonction ou entreprise sous le seuil), non comptées.</p>` : ""}</div></div>
-    </div>
-    ${(s.par_collecteur || []).length ? `<div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>Collecteurs</h3><span class="aide" style="font-size:11.5px">tels qu'enregistrés dans les réponses</span></div>
-      <div class="carte-corps"><div class="grille-tab"><table><thead><tr><th>Collecteur</th><th style="text-align:right">${qc ? (s.valides != null ? "Retenus" : "Valides") : "Renseignés"}</th><th style="text-align:right">Reçus</th>${qc ? '<th style="text-align:right">Écartés</th>' : ""}<th>Pays principaux</th><th>Dernier envoi</th></tr></thead><tbody>
-        ${s.par_collecteur.map((c) => `<tr><td><b>${esc(c.nom)}</b></td><td style="text-align:right">${c.valides}</td><td style="text-align:right">${c.recus}</td>${qc ? `<td style="text-align:right">${c.ecartes || "–"}</td>` : ""}<td>${esc(c.pays.join(", ")) || "–"}</td><td>${c.dernier ? dateFr(c.dernier) : "–"}</td></tr>`).join("")}
+    ${croix.length ? `<div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>Croisement pays × secteur</h3><span class="aide" style="font-size:11.5px">réalisé / objectif</span></div>
+      <div class="carte-corps"><div class="grille-tab"><table class="carte-chaleur"><thead><tr><th></th>${sects.map((p) => `<th title="${esc(p)}">${esc(court(p))}</th>`).join("")}<th>Total</th></tr></thead><tbody>
+        ${zones.map((zn) => { const l = croix.filter((x) => x.zone === zn); const r = l.reduce((a, x) => a + x.realise, 0), o = l.reduce((a, x) => a + x.objectif, 0);
+          return `<tr><th>${esc(zn)}</th>${sects.map((p) => { const q = l.find((x) => x.secteur === p); return `<td style="background:${coul(q.taux)}22;color:${q.taux >= 100 ? "var(--vert)" : "var(--texte)"}" title="${esc(zn)} · ${esc(p)} : ${q.realise} / ${q.objectif}">${q.realise}/${q.objectif}</td>`; }).join("")}<td><b>${r}/${o}</b></td></tr>`; }).join("")}
       </tbody></table></div></div></div>` : ""}
-    <div class="grille-tb">
-      ${s.par_enqueteur.length ? `<div class="carte"><div class="carte-titre"><h3>Par enquêteur du plan</h3><span class="aide" style="font-size:11.5px">trait = prévu à date</span></div>
-        <div class="carte-corps barres">${s.par_enqueteur.map((x) => barre(`${x.nom} · ${x.zone}`, x.realise, x.objectif, x.prevu)).join("")}</div></div>` : ""}
-      ${croix.length ? `<div class="carte"><div class="carte-titre"><h3>Croisement pays × secteur</h3><span class="aide" style="font-size:11.5px">réalisé / objectif</span></div>
-        <div class="carte-corps"><div class="grille-tab"><table class="carte-chaleur"><thead><tr><th></th>${sects.map((p) => `<th title="${esc(p)}">${esc(court(p))}</th>`).join("")}<th>Total</th></tr></thead><tbody>
-          ${zones.map((zn) => { const l = croix.filter((x) => x.zone === zn); const r = l.reduce((a, x) => a + x.realise, 0), o = l.reduce((a, x) => a + x.objectif, 0);
-            return `<tr><th>${esc(zn)}</th>${sects.map((p) => { const q = l.find((x) => x.secteur === p); return `<td style="background:${coul(q.taux)}22;color:${q.taux >= 100 ? "var(--vert)" : "var(--texte)"}" title="${esc(zn)} · ${esc(p)} : ${q.realise} / ${q.objectif}">${q.realise}/${q.objectif}</td>`; }).join("")}<td><b>${r}/${o}</b></td></tr>`; }).join("")}
-        </tbody></table></div></div></div>` : ""}
+    ${pli("cumul", "Avancement cumulé", `<span class="legende-graph"><span><i style="background:var(--encre)"></i>Prévu</span><span><i style="background:var(--bleu)"></i>Réalisé</span></span>`, graphCumul(s))}
+    ${(s.par_source || []).length ? pli("sources", "Par source de collecte", qc && s.valides != null ? "retenus / reçus ; part des retenus" : "valides / reçus ; part des valides",
+      s.par_source.map((x) => `<div class="barre-l"><span class="lbl" title="${esc(x.source)}">${esc(x.source)}</span><span class="piste"><i class="ok" style="width:${Math.min(100, x.part || 0)}%"></i></span><span class="chf">${x.valides} / ${x.recus} · ${nf(x.part || 0, 0)} %</span></div>`).join(""), "carte-corps barres") : ""}
+    <div class="grille-tb grille-plis">
+      ${(s.par_secteur || []).length ? pli("secteurs", "Par secteur", "objectif réparti à parts égales",
+        [...s.par_secteur].sort((a, b) => b.realise - a.realise).map((x) => barre(x.secteur, x.realise, x.objectif)).join(""), "carte-corps barres") : ""}
+      ${pli("profils", "Par profil de dirigeant", "", `${s.par_profil.map((x) => barre(x.profil, x.realise, x.objectif)).join("")}
+          ${qc && s.hors_cible && s.valides == null ? `<p class="aide" style="margin:6px 0 0;font-size:12px">${s.hors_cible} réponse(s) hors cible (autre fonction ou entreprise sous le seuil), non comptées.</p>` : ""}`, "carte-corps barres")}
     </div>
-    ${qc ? `<div class="carte"><div class="carte-titre"><h3>Incidents et qualité des données</h3></div>
-      <div class="carte-corps">${s.incidents.length ? `<ul class="incidents" style="margin:0;padding-left:18px">${s.incidents.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : `<span class="aide">Aucun incident relevé.</span>`}</div></div>` : ""}`;
+    ${(s.par_collecteur || []).length ? pli("collecteurs", "Collecteurs", "tels qu'enregistrés dans les réponses",
+      `<div class="grille-tab"><table><thead><tr><th>Collecteur</th><th style="text-align:right">${qc ? (s.valides != null ? "Retenus" : "Valides") : "Renseignés"}</th><th style="text-align:right">Reçus</th>${qc ? '<th style="text-align:right">Écartés</th>' : ""}<th>Pays principaux</th><th>Dernier envoi</th></tr></thead><tbody>
+        ${s.par_collecteur.map((c) => `<tr><td><b>${esc(c.nom)}</b></td><td style="text-align:right">${c.valides}</td><td style="text-align:right">${c.recus}</td>${qc ? `<td style="text-align:right">${c.ecartes || "–"}</td>` : ""}<td>${esc(c.pays.join(", ")) || "–"}</td><td>${c.dernier ? dateFr(c.dernier) : "–"}</td></tr>`).join("")}
+      </tbody></table></div>`) : ""}
+    ${s.par_enqueteur.length ? pli("enqueteurs", "Par enquêteur du plan", "trait = prévu à date",
+      s.par_enqueteur.map((x) => barre(`${x.nom} · ${x.zone}`, x.realise, x.objectif, x.prevu)).join(""), "carte-corps barres") : ""}
+    ${qc ? pli("incidents", "Incidents et qualité des données", s.incidents.length ? `${s.incidents.length} point${s.incidents.length > 1 ? "s" : ""}` : "",
+      s.incidents.length ? `<ul class="incidents" style="margin:0;padding-left:18px">${s.incidents.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : `<span class="aide">Aucun incident relevé.</span>`) : ""}`;
   z.classList.add("tb-anime");
+  z.querySelectorAll("details.pli").forEach((d) => d.addEventListener("toggle", () => (S.tbPlis[d.dataset.pli] = d.open)));
   A.compter(z);
   z.querySelectorAll(".carte-chaleur td").forEach((td, k) => (td.style.animationDelay = `${Math.min(k * 12, 900)}ms`));
   z.querySelectorAll(".barre-l .piste i").forEach((b, k) => (b.style.animationDelay = `${200 + k * 50}ms`));
