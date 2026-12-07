@@ -7,7 +7,7 @@ ce module fait le pont avec la base :
 - après chaque requête, `persister()` renvoie dans Neon les fichiers créés, modifiés ou supprimés pendant la requête.
 
 Envoi initial des études locales (depuis le PC) :
-    python -m datatym.nuage envoyer
+    python -m datatym.nuage envoyer [étude …]   (slugs des études ; toutes si aucun)
 L'adresse de la base est lue dans la variable DATABASE_URL ou dans le fichier .env.neon (exclu de Git).
 Seule la fiche de chaque étude (projet.json : réglages, décisions, sources liées) part, avec les paramètres : les
 réponses reviennent par la synchronisation Kobo / QuestionPro et les documents se régénèrent en ligne.
@@ -164,37 +164,47 @@ def brancher(app):
             _verrou.release()
 
 
-def envoyer(racine):
-    """Envoi initial depuis le PC : la fiche de chaque étude (projet.json) et les paramètres."""
+def envoyer(racine, etudes=None):
+    """Envoi depuis le PC : la fiche (projet.json) de chaque étude choisie (toutes si aucune) et, des paramètres,
+    seulement les clés Kobo / QuestionPro de ces études, fusionnées avec les paramètres déjà en ligne.
+    La clé Anthropic et les autres réglages restent sur le PC."""
+    import json
     racine = Path(racine)
-    fichiers = []
-    if (racine / "parametres.json").exists():
-        fichiers.append(racine / "parametres.json")
-    for etude in sorted((racine / "projets").iterdir()):
-        if not etude.is_dir() or etude.name.startswith("."):
-            continue
-        if (etude / "projet.json").exists():
-            fichiers.append(etude / "projet.json")
-    total = 0
+    slugs = [e.name for e in sorted((racine / "projets").iterdir())
+             if e.is_dir() and not e.name.startswith(".") and (e / "projet.json").exists()]
+    if etudes:
+        inconnues = set(etudes) - set(slugs)
+        if inconnues:
+            raise SystemExit(f"Études introuvables : {', '.join(sorted(inconnues))}")
+        slugs = [s for s in slugs if s in etudes]
+    envois = [(f"projets/{s}/projet.json", (racine / "projets" / s / "projet.json").read_bytes()) for s in slugs]
+    params_locaux = racine / "parametres.json"
 
     def ecrire(c):
-        nonlocal total
         with c.transaction():
-            for p in fichiers:
-                data = p.read_bytes()
-                total += len(data)
+            if params_locaux.exists():
+                loc = json.loads(params_locaux.read_text(encoding="utf-8"))
+                ligne = c.execute(f"select contenu from {TABLE} where chemin = 'parametres.json'").fetchone()
+                en_ligne = json.loads(bytes(ligne[0]).decode("utf-8")) if ligne else {}
+                cles = dict(en_ligne.get("cles_sources") or {})
+                cles.update({k: v for k, v in (loc.get("cles_sources") or {}).items() if k.split("/")[0] in slugs})
+                en_ligne["cles_sources"] = cles
+                for k in ("kobo_jeton", "questionpro_cle"):
+                    if loc.get(k) and not en_ligne.get(k):
+                        en_ligne[k] = loc[k]
+                envois.append(("parametres.json", json.dumps(en_ligne, ensure_ascii=False, indent=2).encode("utf-8")))
+            for ch, data in envois:
                 c.execute(f"""insert into {TABLE} (chemin, contenu, empreinte, taille) values (%s, %s, %s, %s)
                     on conflict (chemin) do update set contenu = excluded.contenu, empreinte = excluded.empreinte,
-                    taille = excluded.taille, maj = now()""", (_rel(p, racine), data, _empreinte(data), len(data)))
+                    taille = excluded.taille, maj = now()""", (ch, data, _empreinte(data), len(data)))
     _executer(ecrire)
-    n_etudes = len({_rel(p, racine).split("/")[1] for p in fichiers if _rel(p, racine).startswith("projets/")})
-    print(f"{len(fichiers)} fichiers envoyés ({total / 1e6:.1f} Mo), {n_etudes} études.")
+    print(f"{len(slugs)} étude(s) envoyée(s) ({sum(len(d) for _, d in envois) / 1e6:.1f} Mo) : {', '.join(slugs)}")
 
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "envoyer":
         if not adresse():
             sys.exit("Adresse de la base introuvable : renseignez DATABASE_URL dans .env.neon.")
-        envoyer(Path(__file__).resolve().parent.parent)
+        envoyer(Path(__file__).resolve().parent.parent, sys.argv[2:])
     else:
         print(__doc__)
