@@ -1,15 +1,23 @@
 """Chemins, palette et paramètres locaux de la plateforme."""
 import json
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-PROJETS_DIR = BASE_DIR / "projets"
+# Version en ligne (Vercel + Neon) : le code est en lecture seule, les données vivent dans la base Neon et sont
+# recopiées dans /tmp le temps des requêtes (voir nuage.py). En local, rien ne change : tout reste dans le dossier.
+EN_LIGNE = bool((os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL"))
+                and (os.environ.get("VERCEL") or os.environ.get("BAROMAKER_NUAGE")))
+DONNEES_DIR = Path(os.environ.get("BAROMAKER_DONNEES") or ("/tmp/baromaker" if EN_LIGNE else BASE_DIR))
+PROJETS_DIR = DONNEES_DIR / "projets"
+if EN_LIGNE:
+    os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")  # matplotlib a besoin d'un dossier inscriptible
 STATIC_DIR = BASE_DIR / "static"
 LOGO = STATIC_DIR / "logo_datatym.png"
 LOGO_AGILTYM = STATIC_DIR / "logo_agiltym.png"
 LOGO_AGILTYM_BLANC = STATIC_DIR / "logo_agiltym_blanc.png"
 LOGO_DATATYM_BLANC = STATIC_DIR / "logo_datatym_blanc.png"
-PARAMS_FILE = BASE_DIR / "parametres.json"
+PARAMS_FILE = DONNEES_DIR / "parametres.json"
 
 # Couleurs extraites du logo Datatym
 MARINE = "19243E"
@@ -67,5 +75,6 @@ def auteur_fichiers():
 def enregistrer_parametres(maj):
     params = charger_parametres()
     params.update({k: v for k, v in maj.items() if k in PARAMS_DEFAUT})
+    PARAMS_FILE.parent.mkdir(parents=True, exist_ok=True)
     PARAMS_FILE.write_text(json.dumps(params, ensure_ascii=False, indent=2), encoding="utf-8")
     return params

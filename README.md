@@ -213,3 +213,12 @@ Resources/             documents de référence, hors Git (confidentiels)
   questionnaire, rapport Gen Z, formation). Les exemplaires de note d'échantillonnage, méthodologique
   et de suivi n'ayant pas été fournis, leur structure est une proposition.
 - Règle de nommage `Barometre_Theme_Document_vN` : proposition de la feuille de route, à confirmer.
+
+## Mise en ligne (Vercel + Neon)
+
+BAROMAKER tourne aussi en ligne, sur Vercel, avec ses données dans une base Neon (PostgreSQL). En local, rien ne change.
+
+- **Accès** : un mot de passe partagé par l'équipe, défini dans la variable Vercel `BAROMAKER_MOT_DE_PASSE`. Changer ce mot de passe déconnecte tout le monde. Déconnexion : `/deconnexion`.
+- **Données** : le code de Vercel est en lecture seule. Les fichiers des études sont gardés dans la table `fichiers` de Neon et recopiés dans `/tmp` le temps de chaque requête (`datatym/nuage.py`). La base est lue dans `DATABASE_URL` (ou `POSTGRES_URL`), posée par l'intégration Neon de Vercel.
+- **Envoi des études du PC** : `python -m datatym.nuage envoyer`, avec l'adresse de la base dans `.env.neon` (`DATABASE_URL=…`, fichier exclu de Git). Seule la fiche de chaque étude (`projet.json`) et les paramètres partent ; les réponses reviennent par la synchronisation Kobo / QuestionPro, les documents se régénèrent.
+- **Limites en ligne** : pas d'export PDF (Word ou LibreOffice absents), fichiers envoyés ou téléchargés de 4,5 Mo au plus, opérations de 5 minutes au plus (plan Hobby).

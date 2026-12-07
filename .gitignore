@@ -20,3 +20,7 @@ __pycache__/
 etudes/
 # Copie de travail d'un script d'étude pour adapter la plateforme (confidentiel)
 test_barometre/
+# Adresse de la base Neon (secret)
+.env
+.env.*
+.vercel/

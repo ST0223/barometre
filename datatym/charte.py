@@ -17,7 +17,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor, Twips
 
-from .config import BASE_DIR, BLEU, BLEU_CLAIR, GRIS, LOGO, LOGO_AGILTYM, MARINE, POLICE, auteur_fichiers
+from .config import DONNEES_DIR, BLEU, BLEU_CLAIR, GRIS, LOGO, LOGO_AGILTYM, MARINE, POLICE, auteur_fichiers
 
 GRAS_RE = re.compile(r"\*\*(.+?)\*\*")
 
@@ -352,7 +352,7 @@ class DocDatatym:
     def image(self, chemin, largeur_cm=15, legende=""):
         chemin = Path(chemin)
         if not chemin.is_absolute():
-            chemin = BASE_DIR / chemin
+            chemin = DONNEES_DIR / chemin
         if not chemin.exists():
             return
         p = self.doc.add_paragraph()

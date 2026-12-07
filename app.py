@@ -2,8 +2,12 @@
 
 Lancement : python app.py  puis ouvrir http://127.0.0.1:8765
 """
+import hashlib
+import hmac
 import json
 import logging
+import os
+import time
 import re
 import shutil
 import tempfile
@@ -13,11 +17,11 @@ import webbrowser
 from pathlib import Path
 from threading import Timer
 
-from flask import Flask, abort, jsonify, request, send_file, send_from_directory
+from flask import Flask, abort, jsonify, redirect, request, send_file, send_from_directory, session
 
 from datatym import apurement, budget, deroulement, equipe, importation, llm, moteur, paiement, pretest, rappels, restitution, secteurs, store
 from datatym.banque import TYPES
-from datatym.config import BASE_DIR, PROJETS_DIR, STATIC_DIR, charger_parametres, enregistrer_parametres
+from datatym.config import DONNEES_DIR, EN_LIGNE, PROJETS_DIR, STATIC_DIR, charger_parametres, enregistrer_parametres
 from datatym.etapes import collecte
 from datatym.outils import propre
 
@@ -25,6 +29,65 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
 app.json.sort_keys = False  # garde l'ordre des documents (version terrain avant version digitale)
+
+# ------------------------------------------------------------------ accès en ligne
+# Mot de passe partagé de l'équipe (variable BAROMAKER_MOT_DE_PASSE sur Vercel). Vide en local : pas de connexion demandée.
+MOT_DE_PASSE = os.environ.get("BAROMAKER_MOT_DE_PASSE", "")
+_JETON = hashlib.sha256(f"baromaker:{MOT_DE_PASSE}".encode()).hexdigest()  # changer le mot de passe déconnecte tout le monde
+app.secret_key = os.environ.get("BAROMAKER_SECRET") or hashlib.sha256(f"session:{MOT_DE_PASSE}".encode()).hexdigest()
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=EN_LIGNE,
+                  PERMANENT_SESSION_LIFETIME=30 * 24 * 3600)
+
+PAGE_CONNEXION = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BAROMAKER — connexion</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+background:linear-gradient(160deg,#0b1a3a,#19243E 55%,#0b3d6b);color:#19243E}
+form{background:#fff;border-radius:16px;padding:34px 34px 28px;width:min(360px,88vw);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+img{height:34px;display:block;margin:0 auto 22px}h1{font-size:17px;text-align:center;margin:0 0 18px}
+input{width:100%;box-sizing:border-box;padding:11px 13px;border:1px solid #d5dbe5;border-radius:9px;font-size:15px}
+input:focus{outline:2px solid #0087E0;border-color:#0087E0}
+button{width:100%;margin-top:14px;padding:11px;border:0;border-radius:9px;background:#0087E0;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+p{color:#c0392b;font-size:13px;text-align:center;margin:12px 0 0}</style></head><body>
+<form method="post" action="/connexion"><img src="/static/logo_datatym.png" alt="Datatym"><h1>BAROMAKER</h1>
+<input type="password" name="mot_de_passe" placeholder="Mot de passe de l'équipe" autofocus required>
+<button>Se connecter</button>{erreur}</form></body></html>"""
+
+
+@app.route("/connexion", methods=["GET", "POST"])
+def connexion():
+    if not MOT_DE_PASSE:
+        return redirect("/")
+    erreur = ""
+    if request.method == "POST":
+        if hmac.compare_digest(request.form.get("mot_de_passe", "").encode(), MOT_DE_PASSE.encode()):
+            session.permanent = True
+            session["acces"] = _JETON
+            return redirect("/")
+        time.sleep(1.5)  # freine les essais en série
+        erreur = "<p>Mot de passe incorrect.</p>"
+    return PAGE_CONNEXION.replace("{erreur}", erreur)
+
+
+@app.get("/deconnexion")
+def deconnexion():
+    session.clear()
+    return redirect("/connexion")
+
+
+@app.before_request
+def controle_acces():
+    if not MOT_DE_PASSE or request.path in ("/connexion", "/static/logo_datatym.png"):
+        return None
+    if session.get("acces") == _JETON:
+        return None
+    if request.path.startswith(("/api/", "/media/")):
+        return jsonify({"erreur": "Session expirée : reconnectez-vous."}), 401
+    return redirect("/connexion")
+
+
+if EN_LIGNE:
+    from datatym import nuage
+    nuage.brancher(app)  # après le contrôle d'accès : une requête refusée ne touche pas à la base
 
 
 def _projet(slug):
@@ -484,7 +547,7 @@ def telecharger(slug, nom):
 @app.get("/media/<path:chemin>")
 def media(chemin):
     """Images des graphiques (aperçu des documents)."""
-    cible = (BASE_DIR / chemin).resolve()
+    cible = (DONNEES_DIR / chemin).resolve()
     if PROJETS_DIR.resolve() not in cible.parents or cible.suffix.lower() not in (".png", ".jpg") or not cible.exists():
         abort(404)
     return send_file(cible)

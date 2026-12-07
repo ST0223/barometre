@@ -59,6 +59,7 @@ async function api(methode, url, corps, form) {
   if (form) opts.body = form;
   else if (corps !== undefined) { opts.body = JSON.stringify(corps); opts.headers["Content-Type"] = "application/json"; }
   const r = await fetch(url, opts);
+  if (r.status === 401) { location.href = "/connexion"; throw new Error("Session expirée : reconnectez-vous."); }
   let data = null;
   try { data = await r.json(); } catch { /* réponse vide */ }
   if (!r.ok) throw new Error((data && data.erreur) || `Erreur ${r.status}`);
