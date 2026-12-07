@@ -1,6 +1,8 @@
 # Données des études et documents générés (confidentiels)
 projets/
-# Exemplaires clients et visuels d'inspiration (non diffusables)
+# Tout ce qui ne sert pas directement à la plateforme : études, ressources, scripts de test (confidentiels)
+Documents/
+# Anciens emplacements (avant regroupement dans Documents/)
 Resources/
 *.pdf
 # Configuration locale (contient la clé API)
