@@ -189,21 +189,37 @@ async function router() {
   if (page !== "accueil") return location.replace("#/");  // adresse inconnue : retour au tableau de bord
   S.projet = null;
   chargerListe();
-  vueAccueil(app);
+  vueAccueil(app, params);
 }
 
 // ------------------------------------------------------------------ accueil : tableau de bord de toutes les études
 const ICO_ALERTE = { source: "alert", retard: "clock", maj: "refresh" };
-async function vueAccueil(app) {
+async function vueAccueil(app, params) {
+  S.tdbFiltre = (params && params.get("etude")) || "";  // filtre dans l'adresse : lien direct et bouton Retour
   document.body.dataset.page = "accueil";
   app.innerHTML = `<div class="chargement"></div>`;
   let d;
   try { d = await api("GET", "/api/tableau-de-bord"); }
   catch (e) { app.innerHTML = `<div class="carte vide">${ico("alert")}<div>${esc(e.message)}</div></div>`; return; }
   if (document.body.dataset.page !== "accueil") return;  // page quittée pendant le chargement
-  const c = d.chiffres;
+  if (S.tdbFiltre && !d.etudes.some((x) => x.slug === S.tdbFiltre)) S.tdbFiltre = "";  // étude supprimée entre-temps
+  rendreAccueil(app, d);
+}
+
+/** Tableau de bord, filtré sur une étude (S.tdbFiltre) ou sur toutes ; chaque ligne ouvre l'étude concernée. */
+function rendreAccueil(app, d) {
+  const f = S.tdbFiltre || "";
+  const garde = (x) => !f || x.slug === f;
+  const etudes = d.etudes.filter(garde), collectes = d.collectes.filter(garde), alertes = d.alertes.filter(garde);
+  const activite = d.activite.filter(garde).slice(0, 5);  // les 5 dernières actions seulement
+  const choisie = etudes[0] && f ? etudes[0] : null;
+  const c = {
+    etudes: etudes.length, en_cours: etudes.filter((x) => !x.bouclee && x.valides < x.total).length, bouclees: etudes.filter((x) => x.bouclee).length,
+    en_collecte: collectes.length, valides: collectes.filter((x) => !x.test).reduce((s, x) => s + (x.valides || 0), 0), alertes: alertes.length,
+  };
   const lien = (x, etape) => `#/p/${x.slug}${etape ? `/${etape}` : ""}`;
-  const kpi = (t, v, s, cls = "") => `<div class="carte kpi"><div class="t">${t}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></div>`;
+  const versEtudes = choisie ? lien(choisie) : "#/etudes";
+  const kpi = (t, v, s, cls = "", href = versEtudes) => `<a class="carte kpi tdb-kpi" href="${href}"><div class="t">${t}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></a>`;
   const collecte = (x) => {
     const t = x.objectif ? Math.min(100, (100 * x.realise) / x.objectif) : 0;
     const retard = !x.test && x.prevu && x.realise < 0.8 * x.prevu;
@@ -218,30 +234,41 @@ async function vueAccueil(app) {
       <div class="tdb-etapes">${ORDRE.slice(1, -1).map((k, i) => `<i class="${i < x.valides ? "fait" : k === x.courante ? "encours" : ""}" title="${esc(ETAPES_INFO[k].court)}"></i>`).join("")}</div>
       <div class="tdb-chf"><b>${x.valides}/${x.total}</b><small>étapes validées</small></div></a>`;
   app.innerHTML = `<section class="tdb">
-    <div class="tdb-tete"><div><span class="sur">Tableau de bord</span><h1 class="titre-section-l">Vue d'ensemble</h1></div>
-      <a class="btn btn-primaire" href="#/nouveau">${ico("plus")} Nouvelle étude</a></div>
+    <div class="tdb-tete"><div><span class="sur">Tableau de bord</span><h1 class="titre-section-l ${choisie ? "tdb-titre-etude" : ""}">${choisie ? esc(choisie.theme) : "Vue d'ensemble"}</h1></div>
+      <div class="tdb-outils">
+        <label class="tdb-filtre">${ico("target")}<select id="tdb-filtre" aria-label="Filtrer par étude">
+          <option value="">Toutes les études (${d.etudes.length})</option>
+          ${d.etudes.map((x) => `<option value="${esc(x.slug)}" ${x.slug === f ? "selected" : ""}>${esc(x.theme)}</option>`).join("")}</select></label>
+        ${choisie ? `<a class="btn btn-primaire" href="${lien(choisie)}">Ouvrir l'étude</a>` : `<a class="btn btn-primaire" href="#/nouveau">${ico("plus")} Nouvelle étude</a>`}
+      </div></div>
     <div class="kpis-tb">
-      ${kpi("Études en cours", nf(c.en_cours), `${nf(c.etudes)} au total · ${nf(c.bouclees)} terminée(s)`)}
-      ${kpi("En collecte", nf(c.en_collecte), "études avec des réponses reçues")}
-      ${kpi("Questionnaires validés", nf(c.valides), "toutes collectes en cours confondues", "pos")}
-      ${kpi("Points à traiter", nf(c.alertes), c.alertes ? "voir ci-dessous" : "rien à signaler", c.alertes ? "att" : "")}
+      ${choisie ? kpi("Étapes validées", `${choisie.valides}/${choisie.total}`, choisie.bouclee ? "étude terminée" : choisie.courante ? `en cours : ${esc(ETAPES_INFO[choisie.courante].court)}` : "à boucler", "", lien(choisie, choisie.courante))
+        : kpi("Études en cours", nf(c.en_cours), `${nf(c.etudes)} au total · ${nf(c.bouclees)} terminée(s)`)}
+      ${kpi("En collecte", nf(c.en_collecte), choisie ? (c.en_collecte ? "réponses reçues" : "pas encore de réponses") : "études avec des réponses reçues", "", choisie ? lien(choisie, "collecte") : versEtudes)}
+      ${kpi("Questionnaires validés", nf(c.valides), choisie ? "dans cette étude" : "toutes collectes en cours confondues", "pos", choisie ? lien(choisie, "collecte") : versEtudes)}
+      ${kpi("Points à traiter", nf(c.alertes), c.alertes ? "voir ci-dessous" : "rien à signaler", c.alertes ? "att" : "", alertes[0] ? lien(alertes[0], alertes[0].etape) : versEtudes)}
     </div>
     <div class="tdb-grille">
       <div class="tdb-col">
         <div class="carte"><div class="carte-titre"><h3>Collectes en cours</h3><span class="aide" style="font-size:12px">réalisés / objectif · trait : prévu à date</span></div>
-          ${d.collectes.length ? `<div class="tdb-liste">${d.collectes.map(collecte).join("")}</div>` : `<div class="carte-corps aide">Aucune collecte en cours.</div>`}</div>
-        <div class="carte"><div class="carte-titre"><h3>Avancement des études</h3><a class="btn btn-fantome btn-petit" href="#/etudes">Voir Mes études</a></div>
-          ${d.etudes.length ? `<div class="tdb-liste">${d.etudes.map(etude).join("")}</div>` : `<div class="carte-corps vide">${ico("chart")}<div>Aucune étude pour l'instant.</div><br><a class="btn btn-primaire" href="#/nouveau">${ico("plus")} Lancer une étude</a></div>`}</div>
+          ${collectes.length ? `<div class="tdb-liste">${collectes.map(collecte).join("")}</div>` : `<div class="carte-corps aide">Aucune collecte en cours.</div>`}</div>
+        <div class="carte"><div class="carte-titre"><h3>Avancement ${choisie ? "de l'étude" : "des études"}</h3><a class="btn btn-fantome btn-petit" href="#/etudes">Voir Mes études</a></div>
+          ${etudes.length ? `<div class="tdb-liste">${etudes.map(etude).join("")}</div>` : `<div class="carte-corps vide">${ico("chart")}<div>Aucune étude pour l'instant.</div><br><a class="btn btn-primaire" href="#/nouveau">${ico("plus")} Lancer une étude</a></div>`}</div>
       </div>
       <div class="tdb-col">
         <div class="carte"><div class="carte-titre"><h3>Points à traiter</h3></div>
-          ${d.alertes.length ? `<div class="tdb-liste">${d.alertes.map((a) => `<a class="tdb-alerte ${a.type}" href="${lien(a, a.etape)}">${ico(ICO_ALERTE[a.type] || "alert")}<div><b>${esc(a.theme)}</b><span>${esc(a.message)}</span></div></a>`).join("")}</div>`
+          ${alertes.length ? `<div class="tdb-liste">${alertes.map((a) => `<a class="tdb-alerte ${a.type}" href="${lien(a, a.etape)}">${ico(ICO_ALERTE[a.type] || "alert")}<div>${choisie ? "" : `<b>${esc(a.theme)}</b>`}<span>${esc(a.message)}</span></div></a>`).join("")}</div>`
             : `<div class="carte-corps aide">${ico("check")} Rien à signaler.</div>`}</div>
-        <div class="carte"><div class="carte-titre"><h3>Activité récente</h3></div>
-          ${d.activite.length ? `<div class="tdb-liste">${d.activite.map((j) => `<a class="tdb-activite" href="${lien(j)}"><small>${heureFr(j.date)} · ${esc(j.theme)}</small><span>${esc(j.message)}</span></a>`).join("")}</div>`
+        <div class="carte"><div class="carte-titre"><h3>Activité récente</h3><span class="aide" style="font-size:12px">5 dernières actions</span></div>
+          ${activite.length ? `<div class="tdb-liste">${activite.map((j) => `<a class="tdb-activite" href="${lien(j)}"><small>${heureFr(j.date)}${choisie ? "" : ` · ${esc(j.theme)}`}</small><span class="tdb-msg" title="${esc(j.message)}">${esc(j.message)}</span></a>`).join("")}</div>`
             : `<div class="carte-corps aide">Aucune activité.</div>`}</div>
       </div>
     </div></section>`;
+  $("#tdb-filtre").onchange = (ev) => {
+    S.tdbFiltre = ev.target.value;
+    history.replaceState(null, "", S.tdbFiltre ? `#/?etude=${encodeURIComponent(S.tdbFiltre)}` : "#/");
+    rendreAccueil(app, d);
+  };
 }
 
 function etapeCourante(p) {

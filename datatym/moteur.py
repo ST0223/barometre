@@ -779,11 +779,12 @@ def tableau_de_bord():
             if not d.get("test") and st.get("prevu_a_date") and st.get("realise", 0) < 0.8 * st["prevu_a_date"]:
                 alertes.append({"slug": slug, "theme": theme, "type": "retard", "etape": "collecte",
                                 "message": f"Collecte en retard : {st['realise']} questionnaires réalisés pour {st['prevu_a_date']} prévus à date."})
-        activite += [{"slug": slug, "theme": theme, **j} for j in (p.get("journal") or [])[:8]]
+        activite += [{"slug": slug, "theme": theme, **j} for j in (p.get("journal") or [])[:5]]
     activite.sort(key=lambda j: j["date"], reverse=True)
     return {
         "chiffres": {"etudes": len(etudes), "en_cours": sum(not e["bouclee"] and e["valides"] < e["total"] for e in etudes),
                      "en_collecte": len(collectes), "bouclees": sum(e["bouclee"] for e in etudes),
                      "valides": sum(c["valides"] for c in collectes if not c["test"]), "alertes": len(alertes)},
-        "etudes": etudes, "collectes": collectes, "alertes": alertes, "activite": activite[:12],
+        "etudes": etudes, "collectes": collectes, "alertes": alertes,
+        "activite": activite[:60],  # la page en garde 5, au besoin pour l'étude filtrée
     }
