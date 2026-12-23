@@ -278,13 +278,17 @@ def construire_depuis_xlsform(projet, cadrage, precedentes=None, structure=None)
     par_code = {i.get("code_origine"): i for i in indicateurs_actifs(cadrage) if i.get("code_origine")}
     inactifs = {i.get("code_origine") for i in cadrage.get("indicateurs", []) if i.get("actif") is False}
     anciennes = {q["id"]: q for q in (precedentes or [])}
+    c = X.cles(source)
+    # questions clés du script : mêmes rôles que dans un questionnaire de la plateforme (suivi, quotas, rapport, rappels)
+    roles = {n: r for r, n in (("id_zone", c.get("question_pays")), ("id_secteur", c.get("question_secteur")),
+                                ("id_profil", c.get("question_profil")), ("id_enqueteur", c.get("id_enqueteur"))) if n}
     sections, ordre = [], {}
     for x in X.questions(source):
         if x["name"] in inactifs:
             continue  # indicateur désactivé au cadrage : la question sort du formulaire
         ind = par_code.get(x["name"])
         type_ = x["type"] if x["type"] in ("select_one", "select_multiple", "text", "integer") else ("integer" if x["type"] in ("decimal", "range") else "text")
-        q = _q(f"q_{ind['id']}" if ind else f"x_{x['name']}", X.lisible(source, x["texte"]), type_, [dict(m) for m in x["modalites"]],
+        q = _q(roles.get(x["name"]) or (f"q_{ind['id']}" if ind else f"x_{x['name']}"), X.lisible(source, x["texte"]), type_, [dict(m) for m in x["modalites"]],
                indicateur=ind["id"] if ind else None, var_source=x["name"], num_source=x["num"], xls=x["xls"], liste=x["liste"],
                sous_groupe=x["sous_groupe"], bloc=x["section_titre"], obligatoire=str(x["xls"].get("required", "")).lower() in ("yes", "true", "1"),
                consigne=X.lisible(source, x["xls"].get("hint") or x["xls"].get("guidance_hint") or ""))

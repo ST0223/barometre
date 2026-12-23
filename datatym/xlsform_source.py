@@ -134,17 +134,24 @@ def _question_de(qs, motif_nom=None, motif_texte=None, listes_=()):
 
 
 def cles(source):
-    """Variables clés pour le suivi : pays, profil, enquêteur, consentement, éligibilité (champ calculé de préférence)."""
+    """Variables clés pour le suivi : pays, secteur, profil (fonction), enquêteur, consentement, éligibilité (champ
+    calculé de préférence). Le consentement n'est jamais pris pour la question du pays, même s'il parle « des pays »."""
     qs = questions(source)
-    q_pays = _question_de(qs, listes_=("pays", "country"), motif_texte=r"\bpays\b")
-    q_profil = _question_de(qs, listes_=("profil", "profile", "cible"), motif_texte=r"en tant que|à titre|titre personnel|vous répondez")
-    q_enq = _question_de(qs, motif_nom=r"enqu", motif_texte=r"enquêteur|enqueteur")
     q_cons = _question_de(qs, motif_nom=r"^consent", motif_texte=r"accept\w* de participer")
+    autres = [q for q in qs if q is not q_cons and q["type"] in ("select_one", "select_multiple")]
+    q_pays = (_question_de(autres, listes_=("pays", "country")) or _question_de(autres, motif_texte=r"quel(le)?s? (pays|zone)")
+              or _question_de(autres, motif_texte=r"\bpays\b"))
+    q_secteur = _question_de(autres, listes_=("secteur", "sector")) or _question_de(autres, motif_texte=r"quel(le)?s? secteur|\bsecteur\b")
+    q_profil = _question_de(autres, listes_=("profil", "profile", "cible"),
+                            motif_texte=r"en tant que|à titre|titre personnel|vous répondez|quelle fonction|fonction occupez|votre fonction")
+    q_enq = _question_de(qs, motif_nom=r"enqu", motif_texte=r"enquêteur|enqueteur")
     return {"id_zone": nom_calcule(source, "pays", "pays_final", "country") or (q_pays or {}).get("name"),
             "id_profil": nom_calcule(source, "profil_final", "profil") or (q_profil or {}).get("name"),
+            "id_secteur": nom_calcule(source, "secteur_final", "secteur") or (q_secteur or {}).get("name"),
             "id_enqueteur": (q_enq or {}).get("name") or nom_calcule(source, "enqueteur"),
             "consentement": (q_cons or {}).get("name"), "eligible": nom_calcule(source, "eligible", "eligibilite"),
-            "question_profil": (q_profil or {}).get("name"), "question_pays": (q_pays or {}).get("name")}
+            "question_profil": (q_profil or {}).get("name"), "question_pays": (q_pays or {}).get("name"),
+            "question_secteur": (q_secteur or {}).get("name")}
 
 
 TYPE_IND = {"select_one": "unique", "select_multiple": "multiple", "integer": "numerique", "decimal": "numerique", "range": "numerique"}
@@ -179,7 +186,8 @@ def profils(source, anciens=None):
         return None
     anciens = anciens or []
     res = []
-    for k, m in enumerate(q["modalites"]):
+    cibles = [m for m in q["modalites"] if not re.match(r"\s*autre\b", m["label"], re.I)]  # « Autre … » : hors cible
+    for k, m in enumerate(cibles):
         p = {"code": m["code"], "libelle": m["label"], "niveau": "operationnel" if re.search(r"particulier|personnel", m["label"], re.I) else "direction"}
         if k < len(anciens) and "poids" in anciens[k]:
             p["poids"] = anciens[k]["poids"]

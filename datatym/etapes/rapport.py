@@ -6,12 +6,12 @@ import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from .. import llm  # noqa: E402
-from ..banque import NSP_CODE, TYPES, code_zone, du_barometre, slug, sont_des_pays  # noqa: E402
+from ..banque import NSP_CODE, TYPES, du_barometre, slug, sont_des_pays  # noqa: E402
 from ..charte import chiffres, image, liste, p, section, tableau  # noqa: E402
 from ..outils import aujourdhui, en_nombre, fmt_marge, nombre, pct, solde_txt  # noqa: E402
 from ..secteurs import regroupement  # noqa: E402
 from ..store import dossier  # noqa: E402
-from .collecte import _norm, indice_entreprises, lire, valides, variables_cles  # noqa: E402
+from .collecte import _norm, code_de_zone, indice_entreprises, lire, valides, variables_cles  # noqa: E402
 
 DOCS = {"rapport_analyse": ("RapportAnalyse", "Rapport d'analyse")}
 SEUIL = 30
@@ -98,7 +98,7 @@ def analyser(projet, cadrage, quest, ech):
     lib_prof = {pr["code"]: pr["libelle"] for pr in quest["profils"]}
     if not controle and v_prof in df and (df[v_prof] == "autre_hors").any():
         lib_prof["autre_hors"] = "Autre fonction"
-    lib_zone = {code_zone(z): z for z in ech["zones"]}
+    lib_zone = {code_de_zone(quest, z): z for z in ech["zones"]}
     q_sect = next((q for q in quest["questions_plates"] if q["id"] == "id_secteur"), None)
     lib_sect = {m["code"]: m["label"] for m in q_sect["modalites"]} if q_sect else {}
     groupes = {"par_profil": (v_prof, list(lib_prof)), "par_zone": (v_zone, list(lib_zone))}

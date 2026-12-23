@@ -58,6 +58,13 @@ def variables_cles(quest):
     return c.get("id_enqueteur") or v.get("id_enqueteur"), c.get("id_zone") or v.get("id_zone"), c.get("id_profil") or v.get("id_profil")
 
 
+def code_de_zone(quest, zone):
+    """Code enregistré pour une zone : celui de la modalité de même libellé dans la question du pays (formulaire fourni :
+    codes du script, ex. « 12 » = RD Congo), sinon le code ISO de la plateforme."""
+    q = next((x for x in quest.get("questions_plates") or [] if x["id"] == "id_zone"), None)
+    return (correspondance(zone, q["modalites"]) if q and q.get("var_source") else None) or code_zone(zone)
+
+
 def variable_consentement(quest):
     return (quest.get("cles") or {}).get("consentement") or "consentement"
 
@@ -208,6 +215,69 @@ def enregistrer_source(projet, s, df):
     fusionner(projet)
 
 
+META = ("_id", "start", "end", "_submission_time", "duree_minutes", "consentement", "enqueteur", "enqueteur_hors_liste")
+
+
+def relire_sources_formulaire(projet):
+    """Questionnaire remplacé par le formulaire fourni (XLSForm) : les réponses déjà reçues sont relues avec ses codes,
+    sans attendre une nouvelle synchronisation. QuestionPro : à partir des rangs des choix gardés pour chaque réponse
+    (mêmes numéros que le formulaire Kobo) ; les textes libres et les champs de suivi sont repris tels quels.
+    Les sources Kobo se relisent à la synchronisation suivante (codes du formulaire). Renvoie le nombre de sources relues."""
+    quest = projet["etapes"]["questionnaire"].get("data") or {}
+    if not quest.get("xlsform"):
+        return 0
+    plates = {q["var"]: q for q in quest["questions_plates"]}
+    q_enq = next((q for q in quest["questions_plates"] if q["id"] == "id_enqueteur"), None)
+    relues = 0
+    for s in sources(projet):
+        brut, f = dossier_sources(projet) / f"{s['id']}_questionpro.json", chemin_source(projet, s["id"])
+        if s["type"] != "questionpro" or not (brut.exists() and f.exists()):
+            continue
+        ancien = pd.read_csv(f, dtype=str, keep_default_na=False)
+        rangs = {str(r["id"]): r["codes"] for r in json.loads(brut.read_text(encoding="utf-8")).get("reponses", [])}
+        lignes = []
+        for _, a in ancien.iterrows():
+            l = {k: a[k] for k in META if k in a}
+            for code, ords in rangs.get(str(a["_id"]), {}).items():
+                q = plates.get(code)
+                ords = [o for o in ords if o]  # rang 0 : titre de section ou texte, sans choix
+                if q and ords and q["type"] in ("select_one", "select_multiple"):
+                    l[code] = " ".join(str(o) for o in ords) if q["type"] == "select_multiple" else str(ords[0])
+            for k in a.index:  # précisions « Autre » et textes libres de même nom dans le formulaire
+                if k not in l and a[k] and (k.endswith("_autre") or (k in plates and plates[k]["type"] == "text")):
+                    l[k] = a[k]
+            if q_enq:  # collecteur : son numéro dans la liste du formulaire, sinon son nom tel qu'enregistré
+                nom = a.get("enqueteur") or a.get(q_enq["var"], "")
+                l[q_enq["var"]] = correspondance(nom, q_enq["modalites"]) or nom if nom else ""
+            lignes.append(l)
+        pd.DataFrame(lignes).fillna("").to_csv(f, index=False)
+        s.pop("ignorees", None)
+        s["config"]["conversion"] = "formulaire"
+        relues += 1
+    if relues:
+        fusionner(projet)
+    return relues
+
+
+def _codes_plateforme(df, quest):
+    """Formulaire fourni : dans la base de l'étude (les sources gardent leurs codes), le consentement s'écrit oui / non
+    et une fonction « Autre … » autre_hors, comme dans un questionnaire de la plateforme ; le suivi, l'apurement,
+    les rappels et le rapport s'y retrouvent sans traitement particulier."""
+    if not quest.get("xlsform"):
+        return df
+    par_id = {q["id"]: q for q in quest.get("questions_plates") or []}
+    q_cons = next((q for q in quest["questions_plates"] if q["var"] == variable_consentement(quest)), None)
+    if q_cons and "consentement" in df:
+        oui_non = {m["code"]: ("oui" if re.match(r"\s*oui\b", m["label"], re.I) else "non" if re.match(r"\s*non\b", m["label"], re.I) else m["code"])
+                   for m in q_cons.get("modalites") or []}
+        df["consentement"] = df["consentement"].map(lambda x: oui_non.get(str(x), x))
+    q_prof = par_id.get("id_profil")
+    if q_prof and q_prof["var"] in df:
+        autres = {m["code"] for m in q_prof.get("modalites") or [] if re.match(r"\s*autre\b", m["label"], re.I)}
+        df[q_prof["var"]] = df[q_prof["var"]].map(lambda x: "autre_hors" if str(x) in autres else x)
+    return df
+
+
 def fusionner(projet):
     """Base de l'étude = toutes les sources réunies, avec leur nom (colonne « _source ») et des identifiants préfixés
     pour les sources ajoutées ; l'Indice H&C réunit de même les réponses brutes des sources QuestionPro."""
@@ -227,14 +297,15 @@ def fusionner(projet):
         if s.get("prefixe"):
             df["_id"] = s["prefixe"] + df["_id"].astype(str)
         df["_source"] = s["libelle"]
-        morceaux.append(df)
+        morceaux.append(_collecteur_en_nom(df, projet["etapes"]["questionnaire"].get("data") or {}, s.get("noms_collecteurs")))
         brut = dossier_sources(projet) / f"{s['id']}_questionpro.json"
         if brut.exists():
             b = json.loads(brut.read_text(encoding="utf-8"))
             options = options or b.get("options_d1", [])
             bruts += [dict(r, id=s.get("prefixe", "") + str(r["id"])) for r in b.get("reponses", [])]
     if morceaux:
-        enregistrer(projet, pd.concat(morceaux, ignore_index=True, sort=False).fillna(""))
+        enregistrer(projet, _codes_plateforme(pd.concat(morceaux, ignore_index=True, sort=False).fillna(""),
+                                              projet["etapes"]["questionnaire"].get("data") or {}))
     elif sources(projet) == [] and chemin_donnees(projet).exists() and not d.get("test"):
         chemin_donnees(projet).unlink()  # dernière source retirée : plus de réponses
     if bruts:
@@ -379,10 +450,51 @@ def importer_kobo(projet, serveur, jeton, asset, source=None):
             pass
     else:
         s["config"].pop("conversion", None)
+        s.pop("ignorees", None)  # codes du formulaire lus directement : plus de question écartée
+        _noms_collecteurs_kobo(s, df, quest, serveur, asset, jeton)
         if brut.exists():
             brut.unlink()
     enregistrer_source(projet, s, _avec_consentement_et_duree(df, quest))
     return len(df), serveur, asset
+
+
+def _noms_collecteurs_kobo(s, df, quest, serveur, asset, jeton):
+    """Noms des collecteurs par numéro, pour un formulaire fourni : la liste du formulaire déployé, complétée par ses
+    versions précédentes quand une réponse porte le numéro d'un collecteur retiré depuis de la liste (lues une seule fois)."""
+    q = next((x for x in quest.get("questions_plates") or [] if x["id"] == "id_enqueteur"), None)
+    if not (quest.get("xlsform") and q and q["var"] in df):
+        return
+    noms = dict(s.get("noms_collecteurs") or {})
+    noms.update({m["code"]: m["label"] for m in q.get("modalites") or []})
+    manquants = {c for c in df[q["var"]].astype(str) if c and c not in noms}
+    if manquants:
+        lab = lambda c: (c.get("label") or [""])[0] if isinstance(c.get("label"), list) else c.get("label") or ""
+        try:
+            versions = _kobo_json(f"{serveur.rstrip('/')}/api/v2/assets/{asset}/versions/?limit=200", jeton).get("results", [])
+            for v in versions:
+                contenu = v.get("content") or _kobo_json(v["url"], jeton).get("content") or {}
+                for c in contenu.get("choices", []):
+                    if c.get("list_name") == q.get("liste") and str(c.get("name")) not in noms:
+                        noms[str(c["name"])] = lab(c)
+        except Exception:
+            pass  # noms inconnus : le numéro reste affiché, la synchronisation n'échoue pas pour autant
+    s["noms_collecteurs"] = noms
+
+
+def _collecteur_en_nom(df, quest, noms):
+    """Formulaire fourni : le numéro du collecteur devient son nom ; « Autre enquêteur » prend le nom précisé, hors liste."""
+    q = next((x for x in quest.get("questions_plates") or [] if x["id"] == "id_enqueteur"), None)
+    if not (quest.get("xlsform") and q and q["var"] in df):
+        return df
+    noms = {**{m["code"]: m["label"] for m in q.get("modalites") or []}, **(noms or {})}
+    autres = {c for c, l in noms.items() if re.match(r"\s*autre\b", l, re.I)}
+    precise = df.get(f"{q['var']}_autre", pd.Series([""] * len(df), index=df.index)).fillna("").astype(str).map(lambda x: " ".join(x.split()))
+    code = df[q["var"]].astype(str)
+    hors = code.isin(autres) & (precise != "")
+    df[q["var"]] = code.map(lambda c: c if c in autres else noms.get(c, c)).where(~hors, precise)
+    if hors.any():
+        df["enqueteur_hors_liste"] = df.get("enqueteur_hors_liste", pd.Series([""] * len(df), index=df.index)).where(~hors, "oui")
+    return df
 
 
 # ------------------------------------------------------------------ QuestionPro
@@ -621,7 +733,7 @@ def simuler(projet, quest, ech, taux=1.0, graine=7):
                         if q["id"] == "id_enqueteur":
                             l[var] = m["code"]
                         elif q["id"] == "id_zone":
-                            l[var] = code_zone(m["zone"])
+                            l[var] = code_de_zone(quest, m["zone"])
                         elif q["id"] == "id_profil":
                             l[var] = code_prof
                         elif q.get("profils") and code_prof not in q["profils"]:
@@ -715,7 +827,7 @@ def valides(df, quest):
 def collecteurs(df, v, quest, ech):
     """Activité de chaque collecteur tel qu'enregistré dans les réponses (code du plan ou nom saisi dans l'outil)."""
     v_enq, v_zone, _ = variables_cles(quest)
-    col = "enqueteur" if "enqueteur" in df else v_enq
+    col = v_enq if quest.get("xlsform") and v_enq in df else "enqueteur" if "enqueteur" in df else v_enq
     if col not in df:
         return []
     noms = {m["code"].lower(): m["nom"] for m in ech["enqueteurs"]}  # QuestionPro remonte custom1 en minuscules
@@ -779,11 +891,11 @@ def tableau_de_bord(projet, quest, ech):
                         "taux": round(100 * len(sel) / m["objectif"], 1) if m["objectif"] else 0})
     quotas = []
     for z, c, obj in ech["quotas"]:
-        r = int(((v.get(v_zone, "") == code_zone(z)) & (v.get(v_prof, "") == c)).sum()) if v_zone in v and v_prof in v else 0
+        r = int(((v.get(v_zone, "") == code_de_zone(quest, z)) & (v.get(v_prof, "") == c)).sum()) if v_zone in v and v_prof in v else 0
         quotas.append({"zone": z, "profil": lib.get(c, c), "code": c, "objectif": obj, "realise": r, "taux": round(100 * r / obj, 1) if obj else 0})
     # par pays : toutes les réponses comptées du pays, quelle que soit la fonction
     par_zone = [{"zone": z, "code": code_zone(z), "objectif": ech["tot_zone"][z],
-                 "realise": int((v.get(v_zone, pd.Series(dtype=str)) == code_zone(z)).sum()) if v_zone in v else 0} for z in ech["zones"]]
+                 "realise": int((v.get(v_zone, pd.Series(dtype=str)) == code_de_zone(quest, z)).sum()) if v_zone in v else 0} for z in ech["zones"]]
     par_profil = [{"profil": lib[c], "code": c, "objectif": sum(q["objectif"] for q in quotas if q["code"] == c),
                    "realise": sum(q["realise"] for q in quotas if q["code"] == c)} for c in lib]
     # secteurs : pas de quota par secteur dans le plan, objectif réparti à parts égales
@@ -804,7 +916,7 @@ def tableau_de_bord(projet, quest, ech):
     if q_sect and v_zone:
         for z in ech["zones"]:
             for m, obj in zip(q_sect["modalites"], objectifs_egaux(ech["tot_zone"][z], q_sect["modalites"])):
-                r = int(((v.get(v_zone, "") == code_zone(z)) & (v.get(q_sect["var"], "") == m["code"])).sum()) if q_sect["var"] in v and v_zone in v else 0
+                r = int(((v.get(v_zone, "") == code_de_zone(quest, z)) & (v.get(q_sect["var"], "") == m["code"])).sum()) if q_sect["var"] in v and v_zone in v else 0
                 croisement.append({"zone": z, "secteur": m["label"], "code": m["code"], "objectif": obj, "realise": r,
                                    "taux": round(100 * r / obj, 1) if obj else 0})
     for x in par_zone + par_profil + par_secteur:

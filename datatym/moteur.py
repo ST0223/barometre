@@ -613,7 +613,11 @@ def importer_xlsform(projet, chemin, nom_fichier=""):
         rouvrir(projet, "questionnaire")
     projet["etapes"]["questionnaire"] = dict(store.etape_vide(), version=q.get("version") or 0)
     store.sauver(projet)
-    return generer(projet, "questionnaire")
+    projet = generer(projet, "questionnaire")
+    if collecte.relire_sources_formulaire(projet):  # réponses déjà reçues relues avec les codes du formulaire
+        store.journaliser(projet, "Réponses QuestionPro déjà reçues relues avec les codes du formulaire.")
+        store.sauver(projet)
+    return projet
 
 
 def maj_fiche(projet, fiche):
