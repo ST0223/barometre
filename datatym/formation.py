@@ -166,8 +166,6 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
     profils = quest["profils"]
     lib = {pr["code"]: pr["libelle"] for pr in profils}
     toutes = quest["questions_plates"]
-    terrain = toutes
-    digital = [q for q in toutes if not q.get("terrain_seul")]
     consignes = consignes_terrain(quest)
     pays = sont_des_pays(ech["zones"])
     zone_mot = "pays" if pays else "zones"
@@ -176,11 +174,11 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
     derniere = quest["sections"][-1]["lettre"]
 
     # ------------------------------------------------ couverture et programme
-    d.couverture(nom, "Formation des enquêteurs · Questionnaire versions terrain et digitale",
+    d.couverture(nom, "Formation des enquêteurs",
                  f"DATATYM, marque d'AGILTYM  ·  {mois}")
     s = d.contenu("Programme de la formation")
     modules = [("L'étude", "Objectif, cible, chiffres clés"), ("Qui interroger", "Profils et éligibilité du répondant"),
-               ("Le questionnaire", "Deux versions, règles de passation"), ("Section par section", f"Les questions de A à {derniere}"),
+               ("Le questionnaire", "Contenu, règles de passation"), ("Section par section", f"Les questions de A à {derniere}"),
                ("L'outil et les quotas", f"{noms_outils(fiche)}, objectifs, contrôle qualité"),
                ("Points de vigilance", "Sauts, réponses exclusives, mise en pratique")]
     for i, (t, st) in enumerate(modules):
@@ -226,21 +224,18 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
         d.texte(s, 0.6 + i * 4.1, 5.0, 3.8, 1.0, txt, 14)
 
     # ------------------------------------------------ 02 Le questionnaire
-    d.intercalaire(2, "Le questionnaire", "Deux versions, des règles de passation communes")
-    s = d.contenu("Deux versions du même questionnaire")
-    for i, (titre, nb, puces, fond, ct) in enumerate((
-            ("Version terrain", len(terrain), ["L'enquêteur lit chaque question et ses réponses", "Toutes les questions, y compris la question « Enquêteur »",
-                                                f"Saisie sur {outil}, hors ligne possible"], MARINE, "FFFFFF"),
-            ("Version digitale", len(digital), ["Le répondant remplit seul, par lien ou code QR", "Mêmes codes, libellés et sauts",
-                                                 "L'enquêteur est reconnu par son lien personnel"], CLAIR, MARINE))):
-        x = 0.6 + i * 6.15
-        d.forme(s, x, 1.45, 5.95, 3.9, fond)
-        d.texte(s, x + 0.35, 1.7, 5.0, 0.5, titre, 20, True, ct)
-        d.texte(s, x + 0.35, 2.25, 5.0, 0.8, [[(str(nb), {"taille": 40, "gras": True, "couleur": OR if i == 0 else BLEU}),
-                                                (" questions", {"taille": 16, "couleur": ct})]], 16)
-        d.texte(s, x + 0.35, 3.2, 5.3, 2.3, [f"•  {p}" for p in puces], 15, couleur=ct, interligne=8)
-    d.texte(s, 0.6, 5.65, 12.1, 0.4, f"Durée estimée : environ {duree} minutes en version terrain. Les deux versions alimentent la même base.", 13,
-            couleur=GRIS, italique=True)
+    d.intercalaire(2, "Le questionnaire", "Son contenu et les règles de passation")
+    s = d.contenu("Le questionnaire en bref")
+    for i, (v, l) in enumerate(((str(len(toutes)), "questions"), (str(len(quest["sections"])), "sections"), (f"{duree} min", "durée approximative"))):
+        x = 0.6 + i * 4.1
+        d.forme(s, x, 1.45, 3.8, 1.9, MARINE)
+        d.texte(s, x + 0.35, 1.65, 3.2, 0.9, v, 40, True, OR)
+        d.texte(s, x + 0.35, 2.6, 3.2, 0.5, l, 16, couleur="FFFFFF")
+    d.forme(s, 0.6, 3.7, 12.1, 1.75, CLAIR)
+    d.texte(s, 0.95, 3.9, 11.4, 1.45, [f"•  {p}" for p in (
+        "L'enquêteur lit chaque question et ses réponses au répondant",
+        f"Saisie sur {outil}, hors ligne possible",
+        "Les codes, libellés et sauts sont les mêmes que dans le document Word du questionnaire")], 15, couleur=MARINE, interligne=8)
 
     s = d.contenu("Les règles de passation")
     regles = [("lire", "Lire la question en gras, puis les réponses", "Lire le texte tel qu'il est écrit, sans le reformuler."),
@@ -268,9 +263,9 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
         d.texte(s, 4.6, y, 8.0, 0.8, desc[t][1], 14, ancre=MSO_ANCHOR.MIDDLE)
 
     s = d.contenu(f"Le questionnaire en {len(quest['sections'])} sections")
-    lignes = [[sec["lettre"], sec["titre"], len(sec["ids"]), len([q for q in sec["ids"] if not q.get("terrain_seul")])] for sec in quest["sections"]]
-    lignes.append(["", "Total", len(terrain), len(digital)])
-    d.tableau(s, 0.6, 1.4, 12.1, ["Section", "Thème", "Version terrain", "Version digitale"], lignes, [0.8, 6, 1.6, 1.6], 13, total=True)
+    lignes = [[sec["lettre"], sec["titre"], len(sec["ids"])] for sec in quest["sections"]]
+    lignes.append(["", "Total", len(toutes)])
+    d.tableau(s, 0.6, 1.4, 12.1, ["Section", "Thème", "Questions"], lignes, [0.8, 8.8, 2.5], 13, total=True)
 
     # ------------------------------------------------ 03 Section par section
     d.intercalaire(3, "Section par section", f"Les questions de A à {derniere}, avec leurs consignes")
