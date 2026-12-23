@@ -203,6 +203,7 @@ def enregistrer_source(projet, s, df):
     df.to_csv(f, index=False)
     s["n"] = len(df)
     s["maj"] = datetime.now().isoformat(timespec="seconds")
+    s.pop("erreur", None)  # synchronisation réussie : l'échec précédent est levé
     projet["etapes"]["collecte"]["data"].pop("test", None)  # de vraies réponses remplacent les données de test
     fusionner(projet)
 
@@ -216,6 +217,11 @@ def fusionner(projet):
     for s in sources(projet):
         f = chemin_source(projet, s["id"])
         if not f.exists():
+            # réponses absentes de ce poste (ex. version en ligne alimentée par la seule fiche) : la source n'est pas
+            # comptée ; on le signale plutôt que d'afficher son ancien nombre de réponses comme s'il était dans la base
+            if s["type"] != "fichier" and s.get("n") and not s.get("erreur"):
+                s["erreur"] = {"message": "Ses réponses ne sont pas présentes ici et ne sont pas comptées : synchronisez-la.",
+                               "le": datetime.now().isoformat(timespec="seconds")}
             continue
         df = avec_identifiants(pd.read_csv(f, dtype=str, keep_default_na=False))
         if s.get("prefixe"):

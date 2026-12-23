@@ -1648,7 +1648,7 @@ function ongletImport(z, e) {
         <div class="src-info"><input class="saisie petite src-nom" data-src-nom="${esc(s.id)}" value="${esc(s.libelle)}" aria-label="Nom de la source">
           <small>${esc(nom)} · ${esc(ident(s))}${s.prefixe ? ` · identifiants préfixés « ${esc(s.prefixe)} »` : ""}</small>
           ${s.type === "kobo" ? `<input class="saisie petite src-lien" data-src-lien="${esc(s.id)}" value="${esc(s.config.lien || s.config.asset || "")}" placeholder="Lien du formulaire (ee.kobotoolbox.org/x/…)" title="Nouveau lien du formulaire : la clé du compte est conservée ; s'il s'agit d'un autre formulaire, ses réponses s'ajoutent dans une source à part">` : ""}</div>
-        <div class="src-chiffres"><b>${nf(s.n || 0, 0)}</b><small>réponses${s.maj ? ` · ${heureFr(s.maj)}` : ""}</small></div>
+        <div class="src-chiffres"><b>${nf(s.n || 0, 0)}</b><small>réponses${s.maj ? ` · ${heureFr(s.maj)}` : ""}</small>${s.erreur ? `<small class="src-erreur" title="${esc(s.erreur.message)}">${ico("alert")} non synchronisée depuis le ${heureFr(s.maj)}</small>` : ""}</div>
         <div class="src-actions">${cle}
           ${s.type === "fichier" ? "" : `<input class="saisie petite" type="password" data-src-cle="${esc(s.id)}" placeholder="${cleSourceConnue(s) ? "Nouvelle clé (facultatif)" : s.type === "kobo" ? "Jeton API de ce compte" : "Clé API de ce compte"}">
           <button class="btn btn-petit" data-src-sync="${esc(s.id)}">${ico("refresh")} Synchroniser</button>`}
@@ -1763,8 +1763,10 @@ function ongletTableau(z, e) {
   S.tbPlis = S.tbPlis || {};
   const pli = (id, titre, aide, corps, cls = "carte-corps") => `<details class="carte pli" data-pli="${id}" ${S.tbPlis[id] ? "open" : ""}>
     <summary class="carte-titre"><h3>${titre}</h3>${aide ? `<span class="aide" style="font-size:11.5px">${aide}</span>` : ""}</summary><div class="${cls}">${corps}</div></details>`;
+  const enErreur = sourcesApi(e.data).filter((x) => x.erreur);
   z.innerHTML = `
-    ${s.donnees_perimees || (s.donnees_perimees == null && absentes.length >= Math.max(3, 0.1 * (s.nb_variables || 0))) ? `<div class="bandeau alerte">${ico("alert")}<div><b>Ces données ont été collectées avec une version antérieure du questionnaire</b> (avant un changement de thème ou d'indicateurs) : les réponses ne correspondent plus aux questions actuelles. Réimportez les données du formulaire à jour, ou régénérez les données de test, avant la note de suivi et le rapport.</div></div>` : ""}
+    ${enErreur.length && !e.data.test ? `<div class="bandeau alerte">${ico("alert")}<div><b>Synchronisation en échec : les chiffres ci-dessous ne comprennent pas les dernières réponses de ${enErreur.length > 1 ? "ces sources" : "cette source"}.</b><ul style="margin:6px 0 0;padding-left:18px">${enErreur.map((x) => `<li><b>${esc(x.libelle)}</b> : ${esc(x.erreur.message)} Dernière synchronisation réussie le ${heureFr(x.maj)} (${nf(x.n || 0, 0)} réponses).</li>`).join("")}</ul>Saisissez une nouvelle clé dans <b>Collecte › Données</b>, sur la ligne de la source, puis « Synchroniser ».</div></div>` : ""}
+    ${s.donnees_perimees ||(s.donnees_perimees == null && absentes.length >= Math.max(3, 0.1 * (s.nb_variables || 0))) ? `<div class="bandeau alerte">${ico("alert")}<div><b>Ces données ont été collectées avec une version antérieure du questionnaire</b> (avant un changement de thème ou d'indicateurs) : les réponses ne correspondent plus aux questions actuelles. Réimportez les données du formulaire à jour, ou régénérez les données de test, avant la note de suivi et le rapport.</div></div>` : ""}
     <div class="aide" style="margin-bottom:12px;font-size:12.5px">Situation au ${dateFr(s.reference)} · jour ${s.jour_index} sur ${s.nb_jours} · dernière synchronisation ${heureFr(s.maj)}
       ${nbSources ? `· <b>${nbSources > 1 ? `${nbSources} sources additionnées` : esc(sourcesCollecte(e.data)[0].libelle)}</b>` : e.data.test ? "· <b>données de test</b>" : ""}
       ${api_ ? (auto ? " · resynchronisation automatique toutes les 5 minutes" : " · mémorisez la clé de chaque source pour la resynchronisation automatique") : ""}

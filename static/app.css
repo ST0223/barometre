@@ -542,6 +542,8 @@ body.ia-ouvert .toasts { right: 440px; }
 .src-chiffres { display: flex; flex-direction: column; align-items: flex-end; }
 .src-chiffres b { font-size: 20px; color: var(--encre); line-height: 1; }
 .src-chiffres small { font-size: 11px; color: var(--texte-3); }
+.src-chiffres .src-erreur { color: #c0392b; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+.src-chiffres .src-erreur svg { width: 12px; height: 12px; }
 .src-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .src-actions .saisie { width: 170px; }
 @media (max-width: 900px) { .src-ligne { grid-template-columns: auto 1fr; } .src-chiffres { align-items: flex-start; } .src-actions { grid-column: 1 / -1; justify-content: flex-start; } }

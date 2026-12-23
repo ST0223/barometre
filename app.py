@@ -773,7 +773,10 @@ def actualiser(slug):
                 faites += 1
         except moteur.ErreurChaine as exc:
             erreurs.append(str(exc))
+            # gardée sur la source : le tableau de bord signale que ses réponses ne sont plus à jour
+            s["erreur"] = {"message": str(exc), "le": store.maintenant()}
     if erreurs and not faites:
+        store.sauver(p)
         raise moteur.ErreurChaine(" ".join(erreurs))
     if erreurs:
         store.journaliser(p, "Synchronisation partielle : " + " ".join(erreurs))
