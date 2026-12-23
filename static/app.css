@@ -317,8 +317,24 @@ select.saisie { padding-right: 28px; }
 .carte-chaleur { border-collapse: separate; border-spacing: 4px; width: 100%; font-size: 12px; }
 .carte-chaleur th { font-weight: 600; color: var(--texte-2); text-align: left; padding: 2px 4px; }
 .carte-chaleur td { text-align: center; border-radius: 7px; padding: 8px 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.carte-chaleur td.tot, .carte-chaleur tfoot td { background: var(--carte-fond); color: var(--encre); }
-.carte-chaleur tfoot th { padding-top: 8px; }
+/* croisement zone × secteur du tableau de bord de collecte */
+.croix { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.croix th, .croix td { padding: 7px 8px; border-bottom: 1px solid var(--bord); text-align: center; white-space: nowrap; }
+.croix thead th { font-size: 12px; font-weight: 600; color: var(--texte-2); }
+.croix thead th:first-child, .croix thead th:nth-last-child(-n+2) { text-transform: uppercase; letter-spacing: .04em; font-size: 11px; color: var(--texte-3); }
+.croix th { background: transparent; position: static; }
+.croix thead th:first-child { text-align: left; }
+.croix tbody th, .croix tfoot th { text-align: left; font-weight: 600; color: var(--texte); font-size: 13.5px; }
+.croix tbody tr:hover { background: color-mix(in srgb, var(--bleu) 6%, transparent); }
+.croix .cx { display: inline-block; min-width: 30px; padding: 3px 6px; border-radius: 6px; font-weight: 600; }
+.croix .cx.vide { background: color-mix(in srgb, var(--rouge) 16%, transparent); color: var(--rouge); }
+.croix .cx.cours { background: color-mix(in srgb, var(--ambre) 18%, transparent); color: var(--ambre); }
+.croix .cx.atteint { background: color-mix(in srgb, var(--vert) 16%, transparent); color: var(--vert); }
+.croix .cx.depasse { background: color-mix(in srgb, var(--bleu) 18%, transparent); color: var(--bleu); }
+.croix .cx-tot, .croix .cx-reste { text-align: right; }
+.croix .cx-tot { color: var(--texte-3); } .croix .cx-tot b { color: var(--texte); }
+.croix tfoot td, .croix tfoot th { border-bottom: 0; border-top: 2px solid var(--bord); font-size: 14px; }
+.croix tfoot .cx-obj { color: var(--texte-3); font-weight: 400; }
 .legende-graph { display: flex; gap: 14px; font-size: 12px; color: var(--texte-2); }
 .legende-graph i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 .grille-tb { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }

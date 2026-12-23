@@ -1875,6 +1875,7 @@ function ongletTableau(z, e) {
   const zones = [...new Set(croix.map((q) => q.zone))];
   const sects = [...new Set(croix.map((q) => q.secteur))];
   const court = (l) => l.split(/ – | \(/)[0];
+  const zoneMot = (s.par_zone || []).some((x) => typeof CARTE_AFRIQUE !== "undefined" && CARTE_AFRIQUE.pays[x.code]) ? "Pays" : "Zone";
   const absentes = s.variables_absentes || [];
   // blocs repliables : fermés par défaut, l'état ouvert est gardé pendant la session (resynchronisation comprise)
   S.tbPlis = S.tbPlis || {};
@@ -1911,12 +1912,20 @@ function ongletTableau(z, e) {
       <div class="carte"><div class="carte-titre"><h3>Par pays</h3></div>
         <div class="carte-corps barres">${[...s.par_zone].sort((a, b) => b.taux - a.taux).map((x) => barre(x.zone, x.realise, x.objectif)).join("")}</div></div>
     </div>` : ""}
-    ${croix.length ? `<div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>Croisement pays × secteur</h3><span class="aide" style="font-size:11.5px">réalisé / objectif</span></div>
-      <div class="carte-corps"><div class="grille-tab"><table class="carte-chaleur"><thead><tr><th></th>${sects.map((p) => `<th title="${esc(p)}">${esc(court(p))}</th>`).join("")}<th>Total</th></tr></thead><tbody>
-        ${zones.map((zn) => { const l = croix.filter((x) => x.zone === zn); const r = l.reduce((a, x) => a + x.realise, 0), o = l.reduce((a, x) => a + x.objectif, 0);
-          return `<tr><th>${esc(zn)}</th>${sects.map((p) => { const q = l.find((x) => x.secteur === p); return `<td style="background:${coul(q.taux)}22;color:${q.taux >= 100 ? "var(--vert)" : "var(--texte)"}" title="${esc(zn)} · ${esc(p)} : ${q.realise} / ${q.objectif}">${q.realise}/${q.objectif}</td>`; }).join("")}<td class="tot"><b>${r}/${o}</b></td></tr>`; }).join("")}
-      </tbody><tfoot><tr><th>Total</th>${sects.map((p) => { const l = croix.filter((x) => x.secteur === p); const r = l.reduce((a, x) => a + x.realise, 0), o = l.reduce((a, x) => a + x.objectif, 0);
-          return `<td title="${esc(p)} : ${r} / ${o}"><b>${r}/${o}</b></td>`; }).join("")}<td><b>${croix.reduce((a, x) => a + x.realise, 0)}/${croix.reduce((a, x) => a + x.objectif, 0)}</b></td></tr></tfoot></table></div></div></div>` : ""}
+    ${croix.length ? (() => {
+      // une cellule = réalisé, couleur selon l'état ; Reste = places à remplir (un dépassement ne compense pas une case vide)
+      const etat = (r, o) => (r === 0 ? "vide" : r < o ? "cours" : r === o ? "atteint" : "depasse");
+      const reste = (l) => l.reduce((a, x) => a + Math.max(x.objectif - x.realise, 0), 0);
+      const somme = (l, k) => l.reduce((a, x) => a + x[k], 0);
+      const parSect = sects.map((p) => croix.filter((x) => x.secteur === p));
+      return `<div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>Croisement ${zoneMot.toLowerCase()} × secteur</h3><span class="aide" style="font-size:11.5px">réalisé par case · total réalisé / objectif · reste à faire</span></div>
+      <div class="carte-corps"><div class="grille-tab"><table class="croix"><thead><tr><th>${zoneMot}</th>${sects.map((p) => `<th title="${esc(p)}">${esc(court(p))}</th>`).join("")}<th>Total</th><th>Reste</th></tr></thead><tbody>
+        ${zones.map((zn) => { const l = croix.filter((x) => x.zone === zn);
+          return `<tr><th>${esc(zn)}</th>${sects.map((p) => { const q = l.find((x) => x.secteur === p);
+            return q ? `<td><span class="cx ${etat(q.realise, q.objectif)}" title="${esc(zn)} · ${esc(p)} : ${q.realise} / ${q.objectif}">${q.realise}</span></td>` : "<td></td>"; }).join("")}
+            <td class="cx-tot"><b>${somme(l, "realise")}</b>/${somme(l, "objectif")}</td><td class="cx-reste">${reste(l)}</td></tr>`; }).join("")}
+      </tbody><tfoot><tr><th>Total</th>${parSect.map((l) => `<td><b>${somme(l, "realise")}</b><span class="cx-obj">/${somme(l, "objectif")}</span></td>`).join("")}
+        <td class="cx-tot"><b>${somme(croix, "realise")}</b></td><td class="cx-reste"><b>${reste(croix)}</b></td></tr></tfoot></table></div></div></div>`; })() : ""}
     ${pli("cumul", "Avancement cumulé", `<span class="legende-graph"><span><i style="background:var(--encre)"></i>Prévu</span><span><i style="background:var(--bleu)"></i>Réalisé</span></span>`, graphCumul(s))}
     ${(s.par_source || []).length ? pli("sources", "Par source de collecte", qc && s.valides != null ? "retenus / reçus ; part des retenus" : "valides / reçus ; part des valides",
       s.par_source.map((x) => `<div class="barre-l"><span class="lbl" title="${esc(x.source)}">${esc(x.source)}</span><span class="piste"><i class="ok" style="width:${Math.min(100, x.part || 0)}%"></i></span><span class="chf">${x.valides} / ${x.recus} · ${nf(x.part || 0, 0)} %</span></div>`).join(""), "carte-corps barres") : ""}
@@ -1937,7 +1946,6 @@ function ongletTableau(z, e) {
   z.classList.add("tb-anime");
   z.querySelectorAll("details.pli").forEach((d) => d.addEventListener("toggle", () => (S.tbPlis[d.dataset.pli] = d.open)));
   A.compter(z);
-  z.querySelectorAll(".carte-chaleur td").forEach((td, k) => (td.style.animationDelay = `${Math.min(k * 12, 900)}ms`));
   z.querySelectorAll(".barre-l .piste i").forEach((b, k) => (b.style.animationDelay = `${200 + k * 50}ms`));
   const synchroniser = async () => {
     const avant = s.brut;
