@@ -167,6 +167,12 @@ def accueil():
     return reponse
 
 
+# ------------------------------------------------------------------ tableau de bord (accueil)
+@app.get("/api/tableau-de-bord")
+def tableau_de_bord():
+    return jsonify(moteur.tableau_de_bord())
+
+
 # ------------------------------------------------------------------ projets
 @app.get("/api/projets")
 def lister():

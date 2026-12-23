@@ -164,7 +164,7 @@ async function router() {
   A.nettoyer();
   const { h, params } = lireRoute();
   const app = $("#app");
-  const page = h[0] === "p" ? "projet" : h[0] || "etudes";  // plus de page d'accueil : on arrive sur les études
+  const page = h[0] === "p" ? "projet" : h[0] || "accueil";  // accueil = tableau de bord
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("actif", a.dataset.nav === (page === "projet" ? "etudes" : page === "importer" ? "nouveau" : page)));
   const memePage = page === "projet" && S.projet && S.projet.slug === h[1];
   if (!memePage) window.scrollTo(0, 0);
@@ -186,7 +186,62 @@ async function router() {
     chargerListe();
     return vueProjet(!memePage);
   }
-  location.replace("#/etudes");  // adresse inconnue (ou ancien lien vers l'accueil) : retour aux études
+  if (page !== "accueil") return location.replace("#/");  // adresse inconnue : retour au tableau de bord
+  S.projet = null;
+  chargerListe();
+  vueAccueil(app);
+}
+
+// ------------------------------------------------------------------ accueil : tableau de bord de toutes les études
+const ICO_ALERTE = { source: "alert", retard: "clock", maj: "refresh" };
+async function vueAccueil(app) {
+  document.body.dataset.page = "accueil";
+  app.innerHTML = `<div class="chargement"></div>`;
+  let d;
+  try { d = await api("GET", "/api/tableau-de-bord"); }
+  catch (e) { app.innerHTML = `<div class="carte vide">${ico("alert")}<div>${esc(e.message)}</div></div>`; return; }
+  if (document.body.dataset.page !== "accueil") return;  // page quittée pendant le chargement
+  const c = d.chiffres;
+  const lien = (x, etape) => `#/p/${x.slug}${etape ? `/${etape}` : ""}`;
+  const kpi = (t, v, s, cls = "") => `<div class="carte kpi"><div class="t">${t}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></div>`;
+  const collecte = (x) => {
+    const t = x.objectif ? Math.min(100, (100 * x.realise) / x.objectif) : 0;
+    const retard = !x.test && x.prevu && x.realise < 0.8 * x.prevu;
+    return `<a class="tdb-ligne" href="${lien(x, "collecte")}">
+      <div class="tdb-nom"><b>${esc(x.theme)}</b><small>${x.test ? "données de test" : `jour ${x.jour ?? "–"} sur ${x.nb_jours ?? "–"} · synchronisé le ${heureFr(x.maj)}`}${x.erreurs ? ` · <span class="neg">${x.erreurs} source(s) en échec</span>` : ""}</small></div>
+      <div class="barre-l tdb-barre"><span class="piste"><i class="${retard ? "retard" : t >= 100 ? "ok" : ""}" style="width:${t}%"></i>${x.prevu && x.objectif ? `<span class="repere" style="left:${Math.min(100, (100 * x.prevu) / x.objectif)}%" title="Prévu à date : ${x.prevu}"></span>` : ""}</span>
+        <span class="chf">${nf(x.realise)} / ${nf(x.objectif)}</span></div>
+      <div class="tdb-chf"><b>${nf(x.valides)}</b><small>validés${x.a_verifier ? ` · ${nf(x.a_verifier)} à vérifier` : ""}</small></div></a>`;
+  };
+  const etude = (x) => `<a class="tdb-ligne" href="${lien(x)}">
+      <div class="tdb-nom"><b>${esc(x.theme)}</b><small>${x.bouclee ? "Terminée" : x.courante ? `En cours : ${esc(ETAPES_INFO[x.courante].court)} (${esc((STATUTS[x.statut_courante] || "").toLowerCase())})` : "Toutes les étapes validées : à boucler"}</small></div>
+      <div class="tdb-etapes">${ORDRE.slice(1, -1).map((k, i) => `<i class="${i < x.valides ? "fait" : k === x.courante ? "encours" : ""}" title="${esc(ETAPES_INFO[k].court)}"></i>`).join("")}</div>
+      <div class="tdb-chf"><b>${x.valides}/${x.total}</b><small>étapes validées</small></div></a>`;
+  app.innerHTML = `<section class="tdb">
+    <div class="tdb-tete"><div><span class="sur">Tableau de bord</span><h1 class="titre-section-l">Vue d'ensemble</h1></div>
+      <a class="btn btn-primaire" href="#/nouveau">${ico("plus")} Nouvelle étude</a></div>
+    <div class="kpis-tb">
+      ${kpi("Études en cours", nf(c.en_cours), `${nf(c.etudes)} au total · ${nf(c.bouclees)} terminée(s)`)}
+      ${kpi("En collecte", nf(c.en_collecte), "études avec des réponses reçues")}
+      ${kpi("Questionnaires validés", nf(c.valides), "toutes collectes en cours confondues", "pos")}
+      ${kpi("Points à traiter", nf(c.alertes), c.alertes ? "voir ci-dessous" : "rien à signaler", c.alertes ? "att" : "")}
+    </div>
+    <div class="tdb-grille">
+      <div class="tdb-col">
+        <div class="carte"><div class="carte-titre"><h3>Collectes en cours</h3><span class="aide" style="font-size:12px">réalisés / objectif · trait : prévu à date</span></div>
+          ${d.collectes.length ? `<div class="tdb-liste">${d.collectes.map(collecte).join("")}</div>` : `<div class="carte-corps aide">Aucune collecte en cours.</div>`}</div>
+        <div class="carte"><div class="carte-titre"><h3>Avancement des études</h3><a class="btn btn-fantome btn-petit" href="#/etudes">Voir Mes études</a></div>
+          ${d.etudes.length ? `<div class="tdb-liste">${d.etudes.map(etude).join("")}</div>` : `<div class="carte-corps vide">${ico("chart")}<div>Aucune étude pour l'instant.</div><br><a class="btn btn-primaire" href="#/nouveau">${ico("plus")} Lancer une étude</a></div>`}</div>
+      </div>
+      <div class="tdb-col">
+        <div class="carte"><div class="carte-titre"><h3>Points à traiter</h3></div>
+          ${d.alertes.length ? `<div class="tdb-liste">${d.alertes.map((a) => `<a class="tdb-alerte ${a.type}" href="${lien(a, a.etape)}">${ico(ICO_ALERTE[a.type] || "alert")}<div><b>${esc(a.theme)}</b><span>${esc(a.message)}</span></div></a>`).join("")}</div>`
+            : `<div class="carte-corps aide">${ico("check")} Rien à signaler.</div>`}</div>
+        <div class="carte"><div class="carte-titre"><h3>Activité récente</h3></div>
+          ${d.activite.length ? `<div class="tdb-liste">${d.activite.map((j) => `<a class="tdb-activite" href="${lien(j)}"><small>${heureFr(j.date)} · ${esc(j.theme)}</small><span>${esc(j.message)}</span></a>`).join("")}</div>`
+            : `<div class="carte-corps aide">Aucune activité.</div>`}</div>
+      </div>
+    </div></section>`;
 }
 
 function etapeCourante(p) {

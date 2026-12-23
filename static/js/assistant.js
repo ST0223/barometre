@@ -9,7 +9,7 @@
   // page ouverte : libellé pour Claude, étude éventuelle et suggestions adaptées
   function ecran() {
     const { h } = lireRoute();
-    const page = h[0] === "p" ? "projet" : h[0] || "etudes";
+    const page = h[0] === "p" ? "projet" : h[0] || "accueil";
     if (page === "projet" && h[1]) {
       const etape = h[2] || "";
       const lib = ETAPES[etape] || "tableau de l'étude";
@@ -24,7 +24,7 @@
       "Aide-moi à formuler l'objectif de mon baromètre", "Quelle taille d'échantillon pour 3 pays ?", "Quels profils interroger pour un baromètre sur l'emploi ?"] };
     if (page === "etudes") return { page: "Mes études", sugg: ["Comment comparer deux éditions d'un baromètre ?", "Comment reprendre une étude en cours ?"] };
     if (page === "parametres") return { page: "Paramètres", sugg: ["Comment activer l'assistant IA ?", "Comment fixer les coûts unitaires ?"] };
-    return { page: "Accueil", sugg: ["Que fait BAROMAKER ?", "Comment lancer une nouvelle étude ?", "Quelles sont les étapes d'un baromètre ?"] };
+    return { page: "Tableau de bord", sugg: ["Que fait BAROMAKER ?", "Comment lancer une nouvelle étude ?", "Quelles sont les étapes d'un baromètre ?"] };
   }
 
   // rendu léger : gras, listes à puces, retours à la ligne

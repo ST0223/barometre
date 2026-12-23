@@ -15,8 +15,8 @@ pip install -r requirements.txt
 python app.py
 ```
 
-L'interface s'ouvre sur http://127.0.0.1:8765 (port modifiable avec la variable `PORT`), directement sur **Mes études** : pas de page d'accueil.
-La navigation (Lancer une étude, Mes études, Paramètres) est dans une colonne à gauche ; sur petit écran, elle repasse en haut.
+L'interface s'ouvre sur http://127.0.0.1:8765 (port modifiable avec la variable `PORT`), sur le **tableau de bord**.
+La navigation (Tableau de bord, Lancer une étude, Mes études, Paramètres) est dans une colonne à gauche ; sur petit écran, elle repasse en haut.
 Le serveur se recharge tout seul quand le code Python est modifié : pas besoin de relancer après une mise à jour.
 Si la plateforme tourne déjà, un second lancement ouvre simplement le navigateur sur l'instance existante :
 pour prendre en compte une mise à jour du code, fermez d'abord la fenêtre du serveur en cours.
@@ -25,6 +25,7 @@ pour prendre en compte une mise à jour du code, fermez d'abord la fenêtre du s
 
 | Page | Rôle |
 |---|---|
+| **Tableau de bord** (accueil) | Vue d'ensemble sobre, sans animation : études en cours, en collecte et terminées, questionnaires validés ; collectes en cours (réalisés contre objectif, prévu à date, dernière synchronisation, sources en échec) ; avancement de chaque étude étape par étape ; points à traiter (étapes à mettre à jour, source qui ne se synchronise plus, collecte en retard de plus de 20 % sur le prévu) ; activité récente de toutes les études. Chaque ligne ouvre l'étude à l'étape concernée |
 | **Lancer une étude** | Assistant en 4 temps (sujet, cible, terrain, lancement) avec modèles Datatym, sélection des pays par espace (UEMOA, CEMAC, Guinée, RD Congo) ou pays par pays, saisie libre de tout autre pays, alerte si moins de 30 répondants par pays, aperçu vivant de la note de cadrage, marge d'erreur et nombre d'enquêteurs calculés en direct, séquence de lancement plein écran |
 | **Importer une note de cadrage** | Depuis « Lancer une étude » : note Word déjà rédigée, avec ou sans son questionnaire (format technique ou terrain, ou rédigé : intertitres de blocs, questions numérotées « A1. … », ligne de type « Choix unique · filtre », réponses en puces, renvois « Oui → A5 » repris en conditions d'affichage et « → fin (hors cible) » en exclusions, grilles d'une question par ligne, mentions [Particuliers] ou [PME / GE] réservant une question à ces profils ; conditions écrites « Posée si : A4 = Oui » ou « D1 = Oui et D3 ≠ Une seule fois » traduites, y compris sur le profil ; lignes de grille conditionnelles « (si D7 banque = Oui) » et grille présentée en tableau « Ligne affichée si (B0) » ; listes propres à un profil « Liste pour les entreprises : » ; étiquettes NOUVEAU / MODIFIÉ retirées ; consignes et code d'origine (B2_3…) conservés ; questions ouvertes ajoutées comme questions de texte sous la question qui les précède ; conditions non traduites, listes par pays et remplissages automatiques signalés) ; une note rédigée librement, sans titres ni tableaux (brief), est aussi lue : objectifs et exemples d'insights sous leurs intertitres, cible tirée de la question « Je réponds en tant que », questions écrites en paragraphes (réponses en puces, Oui / Non ou valeur numérique déduits de la formulation, listes à compléter sinon) ; les pays, la taille et la durée absents du document sont à saisir ; écran de vérification, puis étude créée, note validée et questionnaire généré ; documents d'origine conservés dans les livrables |
 | **Mes études** | Portefeuille filtrable, répartition des études par étape, cartes inclinables |

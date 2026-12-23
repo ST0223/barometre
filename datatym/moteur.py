@@ -741,3 +741,49 @@ def boucler(projet):
     store.journaliser(projet, f"Étude bouclée : archive {zf_chemin.name} ({nb} fichiers).")
     store.sauver(projet)
     return projet
+
+
+# ------------------------------------------------------------------ tableau de bord (page d'accueil)
+def tableau_de_bord():
+    """Vue d'ensemble des études pour la page d'accueil : chiffres clés, collectes en cours, points à traiter,
+    activité récente. Calculée à partir des fiches, sans régénérer aucun document."""
+    etudes, collectes, alertes, activite = [], [], [], []
+    for resume in store.lister():
+        try:
+            p = store.charger(resume["slug"])
+        except Exception:  # fiche illisible : l'étude est ignorée ici, elle reste visible dans Mes études
+            continue
+        slug, theme = p["slug"], p["fiche"]["theme"]
+        statuts = {c: statut(p, c) for c in CLES}
+        courante = next((c for c in CLES if statuts[c] != "valide"), None)
+        # terminée : bouclée et toutes les étapes validées (une étude bouclée puis rouverte reste suivie)
+        bouclee = bool(p.get("cloture")) and all(s == "valide" for s in statuts.values())
+        etudes.append({"slug": slug, "theme": theme, "valides": sum(s == "valide" for s in statuts.values()), "total": len(CLES),
+                       "courante": courante if not bouclee else None, "statut_courante": statuts.get(courante) if courante else None,
+                       "bouclee": bouclee, "maj": p.get("maj")})
+        a_maj = [LIBELLES[c] for c in CLES if statuts[c] == "obsolete"]
+        if a_maj:
+            alertes.append({"slug": slug, "theme": theme, "type": "maj", "etape": next(c for c in CLES if statuts[c] == "obsolete"),
+                            "message": "À mettre à jour : " + ", ".join(a_maj) + "."})
+        d = _data(p, "collecte") or {}
+        st = d.get("stats") or {}
+        if st and not bouclee:
+            erreurs = [s for s in d.get("sources") or [] if s.get("erreur")]
+            collectes.append({"slug": slug, "theme": theme, "realise": st.get("realise", 0), "valides": st.get("valides", 0),
+                              "objectif": st.get("objectif", 0), "prevu": st.get("prevu_a_date", 0), "jour": st.get("jour_index"),
+                              "nb_jours": st.get("nb_jours"), "maj": st.get("maj"), "test": bool(d.get("test")),
+                              "a_verifier": st.get("a_verifier", 0), "erreurs": len(erreurs)})
+            for s in erreurs:
+                alertes.append({"slug": slug, "theme": theme, "type": "source", "etape": "collecte",
+                                "message": f"Source « {s['libelle']} » : {s['erreur']['message']}"})
+            if not d.get("test") and st.get("prevu_a_date") and st.get("realise", 0) < 0.8 * st["prevu_a_date"]:
+                alertes.append({"slug": slug, "theme": theme, "type": "retard", "etape": "collecte",
+                                "message": f"Collecte en retard : {st['realise']} questionnaires réalisés pour {st['prevu_a_date']} prévus à date."})
+        activite += [{"slug": slug, "theme": theme, **j} for j in (p.get("journal") or [])[:8]]
+    activite.sort(key=lambda j: j["date"], reverse=True)
+    return {
+        "chiffres": {"etudes": len(etudes), "en_cours": sum(not e["bouclee"] and e["valides"] < e["total"] for e in etudes),
+                     "en_collecte": len(collectes), "bouclees": sum(e["bouclee"] for e in etudes),
+                     "valides": sum(c["valides"] for c in collectes if not c["test"]), "alertes": len(alertes)},
+        "etudes": etudes, "collectes": collectes, "alertes": alertes, "activite": activite[:12],
+    }
