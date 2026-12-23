@@ -105,18 +105,51 @@ def ok(projet):
     return jsonify(moteur.vue(projet))
 
 
+PAGE_ERREUR = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BAROMAKER — téléchargement impossible</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3f6fa;color:#19243E}
+div{background:#fff;border-radius:14px;padding:28px 30px;width:min(520px,88vw);box-shadow:0 10px 40px rgba(25,36,62,.12)}
+h1{font-size:17px;margin:0 0 10px}p{font-size:14.5px;line-height:1.55;margin:0 0 18px}
+a{display:inline-block;padding:9px 16px;border-radius:9px;background:#0087E0;color:#fff;text-decoration:none;font-weight:600;font-size:14px}
+</style></head><body><div><h1>Téléchargement impossible</h1><p>{message}</p><a href="javascript:history.back()">Revenir à la plateforme</a></div></body></html>"""
+MESSAGES_HTTP = {404: "Fichier introuvable.", 413: "Fichier trop volumineux.", 405: "Action non autorisée."}
+
+
+def _erreur(message, code):
+    """Erreur en JSON pour l'interface ; en page lisible quand le navigateur l'ouvre directement (lien de téléchargement)."""
+    navigation = request.headers.get("Sec-Fetch-Mode") == "navigate" or (
+        "Sec-Fetch-Mode" not in request.headers and "text/html" in request.headers.get("Accept", ""))
+    if navigation and request.path.startswith("/api/"):
+        from html import escape
+        return PAGE_ERREUR.replace("{message}", escape(message)), code, {"Content-Type": "text/html; charset=utf-8"}
+    return jsonify({"erreur": message}), code
+
+
 @app.errorhandler(moteur.ErreurChaine)
 def erreur_chaine(e):
-    return jsonify({"erreur": str(e)}), 400
+    return _erreur(str(e), 400)
 
 
 @app.errorhandler(Exception)
 def erreur(e):
     code = getattr(e, "code", 500)
     if code != 500:
-        return jsonify({"erreur": getattr(e, "description", str(e))}), code
+        return _erreur(MESSAGES_HTTP.get(code) or getattr(e, "description", str(e)), code)
     logging.exception("Erreur serveur")
-    return jsonify({"erreur": f"Erreur interne : {e}"}), 500
+    return _erreur(f"Erreur interne : {e}", 500)
+
+
+# Vercel refuse toute réponse de plus de 4,5 Mo : on le dit clairement plutôt que de laisser le téléchargement échouer
+LIMITE_EN_LIGNE = int(4.5 * 1024 * 1024)
+
+
+def _envoyer(chemin, **kw):
+    if EN_LIGNE and chemin.stat().st_size > LIMITE_EN_LIGNE:
+        raise moteur.ErreurChaine(f"« {chemin.name} » pèse {chemin.stat().st_size / 1e6:.1f} Mo : la version en ligne ne peut pas "
+                                  "envoyer plus de 4,5 Mo. Téléchargez-le depuis la plateforme sur le PC.")
+    kw.setdefault("download_name", chemin.name)
+    kw.setdefault("as_attachment", True)
+    return send_file(chemin, **kw)
 
 
 @app.get("/")
@@ -337,7 +370,7 @@ def rappels_fiche(slug):
     chemin = store.dossier(slug) / "donnees" / store.nom_fichier(p, "Fiche_Rappels", 1, "xlsx").replace("_v1.", ".")
     chemin.parent.mkdir(parents=True, exist_ok=True)
     rappels.xlsx(chemin, p)
-    return send_file(chemin, as_attachment=True, download_name=chemin.name)
+    return _envoyer(chemin)
 
 
 @app.put("/api/projets/<slug>/pretest")
@@ -370,7 +403,7 @@ def pretest_version_testee(slug, fichier):
     chemin = pretest.chemin_version_testee(_projet(slug), fichier)
     if not chemin or not chemin.exists():
         abort(404)
-    return send_file(chemin, as_attachment=True, download_name=chemin.name)
+    return _envoyer(chemin)
 
 
 @app.get("/api/projets/<slug>/pretest/<fmt>")
@@ -382,7 +415,7 @@ def pretest_fichier(slug, fmt):
     chemin = store.dossier(slug) / "donnees" / store.nom_fichier(p, code, 1, fmt).replace("_v1.", ".")
     chemin.parent.mkdir(parents=True, exist_ok=True)
     (pretest.docx if fmt == "docx" else pretest.grille_xlsx)(chemin, p)
-    return send_file(chemin, as_attachment=True, download_name=chemin.name)
+    return _envoyer(chemin)
 
 
 @app.get("/api/projets/<slug>/apurement")
@@ -443,7 +476,7 @@ def apurement_fichier(slug):
     chemin.parent.mkdir(parents=True, exist_ok=True)
     if not apurement.xlsx(chemin, p):
         raise moteur.ErreurChaine("Aucune réponse importée.")
-    return send_file(chemin, as_attachment=True, download_name=chemin.name)
+    return _envoyer(chemin)
 
 
 @app.post("/api/projets/<slug>/restitution")
@@ -463,8 +496,8 @@ def restitution_generer(slug):
 def archive(slug):
     chemin = moteur.chemin_archive(_projet(slug))
     if not chemin.exists():
-        abort(404)
-    return send_file(chemin, as_attachment=True, download_name=chemin.name)
+        raise moteur.ErreurChaine("L'archive n'existe pas encore ici : cliquez sur « BOUCLER » (ou « Mettre à jour l'archive ») pour la constituer.")
+    return _envoyer(chemin)
 
 
 @app.get("/api/projets/<slug>/deroulement")
@@ -481,7 +514,7 @@ def deroulement_fichier(slug, fmt):
     chemin = store.dossier(slug) / "donnees" / store.nom_fichier(p, "Deroulement_Etude", 1, fmt).replace("_v1.", ".")
     chemin.parent.mkdir(parents=True, exist_ok=True)
     (deroulement.docx if fmt == "docx" else deroulement.pptx)(chemin, p)
-    return send_file(chemin, as_attachment=True, download_name=chemin.name)
+    return _envoyer(chemin)
 
 
 @app.get("/api/projets/<slug>/paiements")
@@ -492,7 +525,7 @@ def etat_paiement(slug):
     chemin.parent.mkdir(parents=True, exist_ok=True)
     if not paiement.xlsx(chemin, p):
         raise moteur.ErreurChaine("Générez d'abord le plan d'échantillonnage.")
-    return send_file(chemin, as_attachment=True, download_name=chemin.name)
+    return _envoyer(chemin)
 
 
 def _plan(p):
@@ -511,7 +544,7 @@ def modele_equipe(slug):
     chemin = store.dossier(slug) / "donnees" / store.nom_fichier(p, "Liste_Enqueteurs_A_Renseigner", 1, "xlsx").replace("_v1.", ".")
     chemin.parent.mkdir(parents=True, exist_ok=True)
     equipe.modele_xlsx(chemin, zones, besoin, reserve)
-    return send_file(chemin, as_attachment=True, download_name=chemin.name)
+    return _envoyer(chemin)
 
 
 @app.post("/api/projets/<slug>/equipe/lire")
@@ -534,14 +567,20 @@ def lire_equipe(slug):
 
 @app.get("/api/projets/<slug>/fichiers/<path:nom>")
 def telecharger(slug, nom):
-    _projet(slug)
+    p = _projet(slug)
     dossier = (store.dossier(slug) / "livrables").resolve()
     chemin = (dossier / nom).resolve()
-    if dossier not in chemin.parents or not chemin.exists():
+    if dossier not in chemin.parents:
         abort(404)
+    if not chemin.exists():
+        # livrable de l'étude absent ici (version en ligne, fichier effacé) : reproduit à l'identique depuis l'étude
+        chemin = moteur.restaurer_fichier(p, chemin.name)
     if request.args.get("format") == "pdf" and chemin.suffix == ".docx":
+        if EN_LIGNE:
+            raise moteur.ErreurChaine("L'export PDF n'est pas disponible dans la version en ligne : téléchargez le document Word "
+                                      "(Fichier › Enregistrer sous › PDF), ou exportez-le depuis la plateforme sur le PC.")
         chemin = moteur.vers_pdf(chemin)
-    return send_file(chemin, as_attachment=request.args.get("voir") != "1", download_name=chemin.name)
+    return _envoyer(chemin, as_attachment=request.args.get("voir") != "1")
 
 
 @app.get("/media/<path:chemin>")
@@ -796,6 +835,7 @@ def lire_parametres():
     # clés propres aux sources (comptes individuels) : seulement leur présence, par « étude/source »
     p["cles_sources_definies"] = sorted(k for k, v in (p.pop("cles_sources", {}) or {}).items() if v)
     p["couts_unitaires"] = budget.couts_reference()
+    p["en_ligne"] = EN_LIGNE  # version en ligne : pas d'export PDF (ni Word ni LibreOffice)
     return jsonify(p)
 
 

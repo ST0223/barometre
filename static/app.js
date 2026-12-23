@@ -431,7 +431,7 @@ function colonneDroite(e) {
           <div style="min-width:0"><div class="nom">${esc(f.nom)}</div><div class="fic">${esc(f.fichier)}</div></div>
           <div class="acts">
             <a class="btn btn-fantome btn-petit" title="Télécharger" href="/api/projets/${p.slug}/fichiers/${encodeURIComponent(f.fichier)}">${ico("download")}</a>
-            ${f.type === "docx" ? `<a class="btn btn-petit btn-pdf" title="Exporter en PDF" href="/api/projets/${p.slug}/fichiers/${encodeURIComponent(f.fichier)}?format=pdf">PDF</a>` : ""}
+            ${f.type === "docx" && !(S.params || {}).en_ligne ? `<a class="btn btn-petit btn-pdf" title="Exporter en PDF" href="/api/projets/${p.slug}/fichiers/${encodeURIComponent(f.fichier)}?format=pdf">PDF</a>` : ""}
           </div></div>`).join("") : `<div class="carte-corps aide">Les fichiers apparaîtront ici après génération.</div>`}
     </div>` : ""}
     <div class="carte"><div class="carte-titre"><h3>Journal</h3></div>

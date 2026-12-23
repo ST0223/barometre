@@ -252,6 +252,57 @@ def exporter(projet, cle):
     return fichiers
 
 
+def restaurer_fichier(projet, nom):
+    """Reconstruit un livrable listé dans l'étude mais absent du disque (version en ligne alimentée par la seule fiche,
+    fichier effacé) : mêmes données, même version, mêmes rédactions. Renvoie son chemin, ou lève ErreurChaine."""
+    out = store.dossier(projet["slug"]) / "livrables"
+    listes = [f["fichier"] for c in CLES for f in projet["etapes"][c].get("fichiers") or []]
+    listes += [f["fichier"] for f in (projet.get("restitution") or {}).get("fichiers") or []]
+    if nom not in listes:
+        # lien d'une page restée ouverte, d'une version précédente : le même document dans sa version listée
+        sans_version = lambda n: re.sub(r"_v\d+(?=\.\w+$)", "", n)  # noqa: E731
+        nom = next((n for n in listes if sans_version(n) == sans_version(nom)), nom)
+        if (out / nom).exists():
+            return out / nom
+    cle = next((c for c in CLES if any(f["fichier"] == nom for f in projet["etapes"][c].get("fichiers") or [])), None)
+    res = projet.get("restitution") or {}
+    liste = (projet["etapes"][cle].get("fichiers") if cle else res.get("fichiers")) or []
+    libelle = next((f["nom"] for f in liste if f["fichier"] == nom), None)
+    if cle == "rapport" and _data(projet, "rapport"):
+        # les graphiques du rapport se redessinent depuis l'analyse enregistrée ; le texte reste celui de l'étude
+        rapport.construire_docs(projet, _data(projet, "rapport"), _data(projet, "echantillonnage"))
+    if cle:
+        exporter(projet, cle)
+    elif any(f["fichier"] == nom for f in res.get("fichiers") or []):
+        from . import restitution
+        date = res.get("date")
+        restitution.generer(projet)
+        projet["restitution"]["date"] = date  # même production : la date d'origine est gardée
+    else:
+        raise ErreurChaine(_motif_absent(projet, nom, "Ce fichier ne fait plus partie des documents de l'étude : rechargez la page."))
+    store.sauver(projet)
+    if not (out / nom).exists():
+        # liste enregistrée en retard d'une version (étape rouverte) : le même document, dans sa version actuelle
+        liste = (projet["etapes"][cle].get("fichiers") if cle else (projet.get("restitution") or {}).get("fichiers")) or []
+        actuel = next((f["fichier"] for f in liste if f["nom"] == libelle), None)
+        if actuel and (out / actuel).exists():
+            return out / actuel
+        raise ErreurChaine(_motif_absent(projet, nom, "Ce fichier n'a pas pu être reproduit : régénérez l'étape pour le refaire."))
+    return out / nom
+
+
+def _motif_absent(projet, nom, defaut):
+    """Pourquoi un livrable ne peut pas être reproduit ici, en clair."""
+    if "_DocumentOrigine" in nom:
+        return ("C'est le document d'origine importé au lancement de l'étude : il est resté sur le PC et n'a pas été envoyé "
+                "dans la version en ligne. Téléchargez-le depuis la plateforme sur le PC.")
+    if any(code in nom for code in ("_Donnees_Collecte", "_Base_Apuree", "_Etat_Paiement")) \
+            and not collecte.chemin_donnees(projet).exists():
+        return ("Ce fichier est tiré des réponses de la collecte, qui ne sont pas encore présentes ici : "
+                "synchronisez les sources dans Collecte › Données, puis réessayez.")
+    return defaut
+
+
 def nettoyer_livrables(projet):
     """Retire de livrables/ les fichiers générés qui ne sont plus d'actualité (ancien thème, ancienne version).
     Les versions validées restent archivées dans versions/ ; seuls les fichiers produits par la plateforme sont visés."""
