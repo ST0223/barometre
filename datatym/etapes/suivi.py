@@ -243,7 +243,7 @@ def construire_docs(projet, data, stats):
                + (f" ({ecart:+d} questionnaires)." if ecart else "."))),
             p((f"Sur {s['brut']} questionnaires complets reçus, {s['realise']} sont retenus : {s['valides']} validés sans anomalie et "
                f"{s['a_verifier']} à vérifier ({s['hors_cible']} répondants hors cible, {s['rapides']} entretiens trop rapides), en attente "
-               f"d'une décision d'apurement ; {s['rejetes']} sont rejetés (pays non renseigné)"
+               f"d'une décision d'apurement ; {s['rejetes']} sont rejetés (pays, secteur ou fonction manquant)"
                + (f" et {s['refus']} correspondent à des refus de participation." if s['refus'] else ".")
                + (f" {_pluriel(s['partiels'], 'questionnaire commencé reste', 'questionnaires commencés restent')} à finir avec le répondant, hors base." if s.get("partiels") else "")
                if "valides" in s else

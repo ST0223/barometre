@@ -677,14 +677,17 @@ def _date(x):
 
 
 def retenus(df, quest):
-    """Questionnaires complets retenus pour le suivi : consentement oui et pays (ou zone) renseigné. Les réponses hors
-    cible ou trop rapides y restent, « à vérifier » : elles ne sont écartées que par une décision d'apurement."""
-    _, v_zone, _ = variables_cles(quest)
+    """Questionnaires complets retenus pour le suivi : consentement oui, pays (ou zone), secteur et fonction renseignés,
+    comme dans la plateforme de pilotage Atmos ; sinon le questionnaire est rejeté. Les réponses hors cible ou trop
+    rapides y restent, « à vérifier » : elles ne sont écartées que par une décision d'apurement."""
+    _, v_zone, v_prof = variables_cles(quest)
+    v_sect = next((q["var"] for q in quest["questions_plates"] if q["id"] == "id_secteur"), None)
     d = df
     if "consentement" in d:
         d = d[d["consentement"].astype(str).str.lower().isin(["oui", "1", "yes"])]
-    if v_zone and v_zone in d:
-        d = d[d[v_zone].astype(str).str.strip() != ""]
+    for var in dict.fromkeys((v_zone, v_sect, v_prof)):
+        if var and var in d:
+            d = d[d[var].astype(str).str.strip() != ""]
     return d
 
 
@@ -756,7 +759,7 @@ def tableau_de_bord(projet, quest, ech):
     # suivi seul : toute réponse renseignée compte ; contrôle qualité : hors cible et entretiens trop rapides écartés
     controle = projet["etapes"]["collecte"]["data"].get("controle_qualite", True)
     # suivi : questionnaires complets retenus (pays renseigné) ; parmi eux, validés sans anomalie et à vérifier
-    # (hors cible, trop rapides) ; rejetés = complets sans pays ; partiels = commencés, à finir, hors base
+    # (hors cible, trop rapides) ; rejetés = complets sans pays, secteur ou fonction ; partiels = commencés, à finir, hors base
     v = retenus(df, quest) if controle else df[ok_cons]
     n = len(v)
     sans_anomalie = valides(df, quest)
