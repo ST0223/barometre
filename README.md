@@ -59,7 +59,7 @@ d'une note de cadrage, ses sections sont reprises d'office. Une étude importée
 objectifs quand la fiche change.
 
 Chaque étape propose : **Aperçu** (rendu fidèle du document), **Paramètres** (indicateurs, questions, quotas…),
-**Rédaction** (édition libre des sections rédigées), téléchargement Word et export PDF (via Microsoft Word).
+**Rédaction** (édition libre des sections rédigées), téléchargement Word et export PDF (via Microsoft Word sur le PC ; mis en page en Python en ligne ou sans Word).
 
 Règles de propagation :
 - Valider une étape archive ses fichiers dans `projets/<baromètre>/versions/<étape>_v<N>/`.
@@ -175,6 +175,7 @@ datatym/
   charte.py            charte Word : Times New Roman 12, interligne 1,5, justifié, logos Datatym et Agiltym
   banque.py            types d'indicateurs, questions, modalités, modes de calcul
   moteur.py            génération, validation, propagation, versions, export PDF
+  pdf.py               PDF sans Word (fpdf2) : même contenu que le Word, charte Datatym
   budget.py            coût de revient : fourchette du cadrage, budget de collecte, bilan financier
   deroulement.py       déroulement de l'étude présenté au dirigeant (calendrier, scénarios, vigilance), Word et PowerPoint
   equipe.py            liste des enquêteurs des RH : fichier à renseigner, lecture, contrôles, identifiants
@@ -223,5 +224,5 @@ BAROMAKER tourne aussi en ligne, sur Vercel, avec ses données dans une base Neo
 - **Accès** : un mot de passe partagé par l'équipe, défini dans la variable Vercel `BAROMAKER_MOT_DE_PASSE`. Changer ce mot de passe déconnecte tout le monde. Déconnexion : `/deconnexion`.
 - **Données** : le code de Vercel est en lecture seule. Les fichiers des études sont gardés dans la table `fichiers` de Neon et recopiés dans `/tmp` le temps de chaque requête (`datatym/nuage.py`). La base est lue dans `DATABASE_URL` (ou `POSTGRES_URL`), posée par l'intégration Neon de Vercel.
 - **Envoi des études du PC** : `python -m datatym.nuage envoyer`, avec l'adresse de la base dans `.env.neon` (`DATABASE_URL=…`, fichier exclu de Git). Seule la fiche de chaque étude (`projet.json`) et les paramètres partent ; les réponses reviennent par la synchronisation Kobo / QuestionPro, les documents se régénèrent.
-- **Téléchargements en ligne** : un livrable absent est reproduit au téléchargement. Comme dans Atmos, deux fichiers sont fabriqués par le navigateur : le **PDF** (impression de l'aperçu du document, « Enregistrer au format PDF » ; sur le PC, l'export par Word reste plus fidèle) et l'**archive ZIP** de la clôture (le navigateur télécharge les fichiers un à un et les rassemble, ce qui contourne la limite de 4,5 Mo ; un fichier introuvable est listé dans `Fichiers_manquants.txt`).
+- **Téléchargements en ligne** : un livrable absent est reproduit au téléchargement. Le **PDF** est un vrai fichier téléchargé, mis en page en Python (fpdf2) à partir du même contenu que le Word : couverture, sommaire, tableaux, graphiques, logos ; les documents terrain sont repris depuis leur Word (sans les images). Sur le PC, l'export par Word reste plus fidèle et sert en priorité. Comme dans Atmos, l'**archive ZIP** de la clôture est assemblée par le navigateur (le navigateur télécharge les fichiers un à un et les rassemble, ce qui contourne la limite de 4,5 Mo ; un fichier introuvable est listé dans `Fichiers_manquants.txt`).
 - **Limites en ligne** : fichiers envoyés ou téléchargés un par un de 4,5 Mo au plus, opérations de 5 minutes au plus (plan Hobby).

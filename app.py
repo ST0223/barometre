@@ -600,10 +600,13 @@ def telecharger(slug, nom):
         # livrable de l'étude absent ici (version en ligne, fichier effacé) : reproduit à l'identique depuis l'étude
         chemin = moteur.restaurer_fichier(p, chemin.name)
     if request.args.get("format") == "pdf" and chemin.suffix == ".docx":
-        if EN_LIGNE:
-            raise moteur.ErreurChaine("L'export PDF n'est pas disponible dans la version en ligne : téléchargez le document Word "
-                                      "(Fichier › Enregistrer sous › PDF), ou exportez-le depuis la plateforme sur le PC.")
-        chemin = moteur.vers_pdf(chemin)
+        if EN_LIGNE:  # ni Word ni LibreOffice en ligne : PDF mis en page en Python
+            chemin = moteur.pdf_sans_word(p, chemin)
+        else:
+            try:
+                chemin = moteur.vers_pdf(chemin)  # Word sur le PC : rendu le plus fidèle
+            except moteur.ErreurChaine:
+                chemin = moteur.pdf_sans_word(p, chemin)
     return _envoyer(chemin, as_attachment=request.args.get("voir") != "1")
 
 

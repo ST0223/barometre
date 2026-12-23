@@ -6,3 +6,4 @@ pandas>=2.2
 matplotlib>=3.8
 anthropic>=1.0
 psycopg[binary]>=3.2
+fpdf2>=2.8

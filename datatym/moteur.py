@@ -678,6 +678,19 @@ def vers_pdf(chemin_docx):
     return pdf
 
 
+def pdf_sans_word(projet, chemin_docx):
+    """PDF produit en Python à partir du modèle du document (même contenu que le Word), là où Word est absent."""
+    from . import pdf
+    nom = Path(chemin_docx).name
+    cle, doc = next(((c, f.get("doc")) for c in CLES for f in projet["etapes"][c].get("fichiers") or [] if f["fichier"] == nom), (None, None))
+    modele = (projet["etapes"][cle].get("docs") or {}).get(doc) if cle and doc else None
+    if not modele:  # document terrain ou document d'origine : repris depuis le fichier Word lui-même
+        return pdf.docx_vers_pdf(chemin_docx, Path(chemin_docx).with_suffix(".pdf"), projet['fiche']['theme'])
+    if cle == "rapport":
+        redessiner_graphiques(projet)  # graphiques absents ici (version en ligne) : redessinés depuis l'analyse
+    return pdf.modele_vers_pdf(modele, Path(chemin_docx).with_suffix(".pdf"))
+
+
 # ------------------------------------------------------------------ clôture
 def chemin_archive(projet):
     return store.dossier(projet["slug"]) / "archive" / store.nom_fichier(projet, "Dossier_complet", 1, "zip").replace("_v1.zip", ".zip")

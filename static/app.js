@@ -510,8 +510,7 @@ function colonneDroite(e) {
           <div style="min-width:0"><div class="nom">${esc(f.nom)}</div><div class="fic">${esc(f.fichier)}</div></div>
           <div class="acts">
             <a class="btn btn-fantome btn-petit" title="Télécharger" href="/api/projets/${p.slug}/fichiers/${encodeURIComponent(f.fichier)}">${ico("download")}</a>
-            ${f.type !== "docx" ? "" : !(S.params || {}).en_ligne ? `<a class="btn btn-petit btn-pdf" title="Exporter en PDF" href="/api/projets/${p.slug}/fichiers/${encodeURIComponent(f.fichier)}?format=pdf">PDF</a>`
-              : f.doc && (e.docs || {})[f.doc] ? `<button class="btn btn-petit btn-pdf-nav" title="PDF tiré de l'aperçu (impression du navigateur : choisir « Enregistrer au format PDF »)" data-pdf="${esc(f.doc)}" data-nom="${esc(f.fichier)}">PDF</button>` : ""}
+            ${f.type === "docx" ? `<a class="btn btn-petit btn-pdf" title="Exporter en PDF" href="/api/projets/${p.slug}/fichiers/${encodeURIComponent(f.fichier)}?format=pdf">PDF</a>` : ""}
           </div></div>`).join("") : `<div class="carte-corps aide">Les fichiers apparaîtront ici après génération.</div>`}
     </div>` : ""}
     <div class="carte"><div class="carte-titre"><h3>Journal</h3></div>
@@ -521,13 +520,9 @@ function colonneDroite(e) {
 }
 
 function lierColonne() {
-  document.querySelectorAll(".btn-pdf-nav").forEach((b) => (b.onclick = () => {
-    const e = S.projet.etapes[S.etape] || {};
-    imprimerDoc((e.docs || {})[b.dataset.pdf], e.maj, b.dataset.nom);
-  }));
   document.querySelectorAll(".btn-pdf").forEach((a) => (a.onclick = (ev) => {
     a.classList.add("charge");
-    toast("Conversion PDF par Word en cours… (quelques secondes)");
+    toast((S.params || {}).en_ligne ? "Préparation du PDF… (quelques secondes)" : "Conversion PDF par Word en cours… (quelques secondes)");
     setTimeout(() => a.classList.remove("charge"), 9000);
   }));
   const s = $("#suppr-projet");
@@ -651,35 +646,6 @@ async function telechargerArchive(slug) {
   if (manquants.length) zip.file("Fichiers_manquants.txt", "Fichiers non inclus dans cette archive :\n\n" + manquants.join("\n") + "\n");
   enregistrerBlob(await zip.generateAsync({ type: "blob", compression: "DEFLATE" }), plan.nom);
   toast(manquants.length ? `Archive téléchargée, sans ${manquants.length} fichier(s) : voir Fichiers_manquants.txt dans le ZIP.` : "Archive téléchargée.", manquants.length ? "erreur" : "succes");
-}
-
-/** PDF dans la version en ligne (ni Word ni LibreOffice) : l'aperçu du document est imprimé par le navigateur,
- *  qui propose « Enregistrer au format PDF ». Sur le PC, l'export par Word reste plus fidèle. */
-function imprimerDoc(m, maj, nomFichier) {
-  if (!m) return toast("Aperçu indisponible pour ce document.", "erreur");
-  const titre = (nomFichier || m.titre || "document").replace(/\.docx$/i, "");
-  const cadre = document.createElement("iframe");
-  cadre.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
-  cadre.srcdoc = `<!doctype html><html lang="fr" data-theme="clair"><head><meta charset="utf-8"><title>${esc(titre)}</title>
-    <link rel="stylesheet" href="/static/app.css"><style>
-      @page { size: A4 ${m.paysage ? "landscape" : "portrait"}; margin: 16mm 15mm; }
-      html, body { background: #fff !important; margin: 0; }
-      .page { box-shadow: none !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
-      .page .couv { page-break-after: always; break-after: page; }
-      table, figure, .kpis { break-inside: avoid; } h2, h3 { break-after: avoid; }
-      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    </style></head><body>${rendreModele(m, maj)}</body></html>`;
-  cadre.onload = async () => {
-    const doc = cadre.contentDocument;
-    await Promise.all([...doc.images].map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; }))));
-    const avant = document.title;
-    document.title = titre;  // nom proposé pour le fichier PDF
-    cadre.contentWindow.focus();
-    cadre.contentWindow.print();
-    setTimeout(() => { document.title = avant; cadre.remove(); }, 1500);
-  };
-  document.body.appendChild(cadre);
-  toast("Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF ».");
 }
 
 /** Onglet Restitution : supports tirés du rapport d'analyse pour présenter les résultats. */
