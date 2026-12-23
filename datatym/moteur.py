@@ -46,6 +46,9 @@ RETIRES = ("_QuestionnaireDigital_", "_AnnonceRecrutement_", "_BudgetCollecte_",
            "_Liste_Enqueteurs_A_Renseigner_", "_Note_Synthese_", "_Communique_Presse_")
 
 
+RENOMMES = {"_QuestionnaireTerrain_": "_Questionnaire_"}
+
+
 def vue(projet):
     """Projet enrichi pour l'interface."""
     v = dict(projet)
@@ -258,6 +261,12 @@ def exporter(projet, cle):
     return fichiers
 
 
+def redessiner_graphiques(projet):
+    """Redessine les graphiques du rapport depuis l'analyse enregistrée (rien n'est modifié dans l'étude)."""
+    if _data(projet, "rapport"):
+        rapport.construire_docs(projet, _data(projet, "rapport"), _data(projet, "echantillonnage"))
+
+
 def restaurer_fichier(projet, nom):
     """Reconstruit un livrable listé dans l'étude mais absent du disque (version en ligne alimentée par la seule fiche,
     fichier effacé) : mêmes données, même version, mêmes rédactions. Renvoie son chemin, ou lève ErreurChaine."""
@@ -274,9 +283,8 @@ def restaurer_fichier(projet, nom):
     res = projet.get("restitution") or {}
     liste = (projet["etapes"][cle].get("fichiers") if cle else res.get("fichiers")) or []
     libelle = next((f["nom"] for f in liste if f["fichier"] == nom), None)
-    if cle == "rapport" and _data(projet, "rapport"):
-        # les graphiques du rapport se redessinent depuis l'analyse enregistrée ; le texte reste celui de l'étude
-        rapport.construire_docs(projet, _data(projet, "rapport"), _data(projet, "echantillonnage"))
+    if cle == "rapport":
+        redessiner_graphiques(projet)  # les graphiques se redessinent depuis l'analyse ; le texte reste celui de l'étude
     if cle:
         exporter(projet, cle)
     elif any(f["fichier"] == nom for f in res.get("fichiers") or []):
@@ -293,6 +301,10 @@ def restaurer_fichier(projet, nom):
         actuel = next((f["fichier"] for f in liste if f["nom"] == libelle), None)
         if actuel and (out / actuel).exists():
             return out / actuel
+        # document renommé (questionnaire unique : l'ancienne « version terrain » est devenue « Questionnaire »)
+        for ancien, nouveau in RENOMMES.items():
+            if ancien in nom and (out / nom.replace(ancien, nouveau)).exists():
+                return out / nom.replace(ancien, nouveau)
         raise ErreurChaine(_motif_absent(projet, nom, "Ce fichier n'a pas pu être reproduit : régénérez l'étape pour le refaire."))
     return out / nom
 
@@ -700,9 +712,48 @@ def historique_texte(projet, archives=()):
     return "\n".join(lignes) + "\n"
 
 
+def plan_archive(projet):
+    """Contenu de l'archive sans la fabriquer : chaque fichier avec son chemin dans le ZIP et l'adresse où le prendre.
+    Sert à la version en ligne, où le navigateur assemble lui-même le ZIP (Vercel refuse toute réponse de plus de 4,5 Mo)."""
+    racine = store.dossier(projet["slug"])
+    base = f"/api/projets/{projet['slug']}"
+    fichiers, vus = [], set()
+    # livrables : ceux de l'étude, même absents du disque (ils sont alors reproduits au téléchargement)
+    listes = [f["fichier"] for c in CLES for f in projet["etapes"][c].get("fichiers") or []]
+    listes += [f["fichier"] for f in (projet.get("restitution") or {}).get("fichiers") or []]
+    sur_disque = [f.name for f in sorted((racine / "livrables").glob("*")) if f.is_file() and f.suffix != ".pdf"] if (racine / "livrables").exists() else []
+    for nom in listes + sur_disque:
+        if nom not in vus and not any(r in nom for r in RETIRES):
+            vus.add(nom)
+            fichiers.append({"zip": f"1_Livrables/{nom}", "url": f"{base}/fichiers/{nom}"})
+    for dossier_src, dossier_zip in (("versions", "2_Versions_validees"), ("donnees", "3_Donnees")):
+        src = racine / dossier_src
+        for f in sorted(src.rglob("*")) if src.exists() else []:
+            if f.is_file() and not (dossier_src == "donnees" and f.suffix != ".csv"):
+                rel = f.relative_to(racine).as_posix()
+                fichiers.append({"zip": f"{dossier_zip}/{f.relative_to(src).as_posix()}", "url": f"{base}/archive/fichier/{rel}"})
+    nom = lambda code, ext: store.nom_fichier(projet, code, 1, ext).replace("_v1.", ".")  # noqa: E731
+    pilotage = [(nom("Deroulement_Etude", "docx"), "deroulement/docx"), (nom("Deroulement_Etude", "pptx"), "deroulement/pptx")]
+    if (_data(projet, "collecte") or {}).get("rappels"):
+        pilotage.append((nom("Fiche_Rappels", "xlsx"), "rappels.xlsx"))
+    if (projet.get("pretest") or {}).get("entretiens"):
+        pilotage.append((nom("Rapport_Pretest", "docx"), "pretest/docx"))
+    fichiers += [{"zip": f"4_Pilotage/{n}", "url": f"{base}/{u}"} for n, u in pilotage]
+    archives = sorted(x["zip"] for x in fichiers if x["zip"].startswith("2_Versions_validees/"))
+    return {"nom": chemin_archive(projet).name, "fichiers": fichiers, "historique": historique_texte(projet, archives)}
+
+
 def boucler(projet):
     """Clôt l'étude : tous les fichiers (livrables, versions validées, données) et l'historique dans une archive ZIP."""
     import zipfile
+    from .config import EN_LIGNE
+    if EN_LIGNE:
+        # en ligne, le ZIP est assemblé par le navigateur au téléchargement (voir plan_archive) : rien à fabriquer ici
+        nb = len(plan_archive(projet)["fichiers"]) + 1
+        projet["cloture"] = {"date": store.maintenant(), "fichier": chemin_archive(projet).name, "taille": None, "nb": nb, "navigateur": True}
+        store.journaliser(projet, f"Étude bouclée : archive {chemin_archive(projet).name} ({nb} fichiers), assemblée au téléchargement.")
+        store.sauver(projet)
+        return projet
     racine = store.dossier(projet["slug"])
     zf_chemin = chemin_archive(projet)
     zf_chemin.parent.mkdir(parents=True, exist_ok=True)

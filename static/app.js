@@ -510,7 +510,8 @@ function colonneDroite(e) {
           <div style="min-width:0"><div class="nom">${esc(f.nom)}</div><div class="fic">${esc(f.fichier)}</div></div>
           <div class="acts">
             <a class="btn btn-fantome btn-petit" title="Télécharger" href="/api/projets/${p.slug}/fichiers/${encodeURIComponent(f.fichier)}">${ico("download")}</a>
-            ${f.type === "docx" && !(S.params || {}).en_ligne ? `<a class="btn btn-petit btn-pdf" title="Exporter en PDF" href="/api/projets/${p.slug}/fichiers/${encodeURIComponent(f.fichier)}?format=pdf">PDF</a>` : ""}
+            ${f.type !== "docx" ? "" : !(S.params || {}).en_ligne ? `<a class="btn btn-petit btn-pdf" title="Exporter en PDF" href="/api/projets/${p.slug}/fichiers/${encodeURIComponent(f.fichier)}?format=pdf">PDF</a>`
+              : f.doc && (e.docs || {})[f.doc] ? `<button class="btn btn-petit btn-pdf-nav" title="PDF tiré de l'aperçu (impression du navigateur : choisir « Enregistrer au format PDF »)" data-pdf="${esc(f.doc)}" data-nom="${esc(f.fichier)}">PDF</button>` : ""}
           </div></div>`).join("") : `<div class="carte-corps aide">Les fichiers apparaîtront ici après génération.</div>`}
     </div>` : ""}
     <div class="carte"><div class="carte-titre"><h3>Journal</h3></div>
@@ -520,6 +521,10 @@ function colonneDroite(e) {
 }
 
 function lierColonne() {
+  document.querySelectorAll(".btn-pdf-nav").forEach((b) => (b.onclick = () => {
+    const e = S.projet.etapes[S.etape] || {};
+    imprimerDoc((e.docs || {})[b.dataset.pdf], e.maj, b.dataset.nom);
+  }));
   document.querySelectorAll(".btn-pdf").forEach((a) => (a.onclick = (ev) => {
     a.classList.add("charge");
     toast("Conversion PDF par Word en cours… (quelques secondes)");
@@ -562,9 +567,9 @@ function panneauCloture() {
             <p class="aide" style="margin:0">Une seule archive ZIP rassemble tous les fichiers de l'étude : les livrables en cours (supports de restitution compris),
               toutes les versions validées, la base des soumissions, les documents de pilotage (déroulement, rappels) et l'historique complet.</p>
             ${!c && enCours.length ? `<p class="aide" style="margin:8px 0 0;color:var(--ambre)">${ico("alert")} Étape(s) non validée(s) : ${enCours.map((x) => esc(x.libelle)).join(", ")}. Elles seront archivées dans leur état actuel.</p>` : ""}
-            ${c ? `<p style="margin:10px 0 0"><b>${esc(c.fichier)}</b> · ${c.nb} fichiers · ${mo(c.taille)} · constituée le ${heureFr(c.date)}</p>` : ""}</div>
+            ${c ? `<p style="margin:10px 0 0"><b>${esc(c.fichier)}</b> · ${c.nb} fichiers · ${c.taille ? mo(c.taille) : "assemblée au téléchargement"} · constituée le ${heureFr(c.date)}</p>` : ""}</div>
           <div class="cl-actions">
-            ${c ? `<a class="btn btn-succes" href="/api/projets/${p.slug}/archive">${ico("download")} Télécharger le dossier (ZIP)</a>` : ""}
+            ${c ? `<button class="btn btn-succes" id="dl-archive">${ico("download")} Télécharger le dossier (ZIP)</button>` : ""}
             <button class="btn ${c ? "" : "btn-primaire btn-boucle"}" id="boucler">${ico(c ? "refresh" : "check")} ${c ? "Mettre à jour l'archive" : "BOUCLER"}</button>
             ${c ? `<a class="btn btn-primaire" href="#/nouveau">${ico("play")} Lancer une nouvelle étude</a>` : ""}
           </div>
@@ -602,10 +607,79 @@ function panneauCloture() {
       const r = await api("POST", `/api/projets/${p.slug}/boucler`);
       majProjet(r, c ? "Archive mise à jour : bilan et historique actualisés." : "Étude bouclée : l'archive est prête à télécharger.");
       // seul le premier bouclage télécharge l'archive ; ensuite, le bouton « Télécharger le dossier » est à côté
-      if (!c) window.location.href = `/api/projets/${p.slug}/archive`;
+      if (!c) telechargerArchive(p.slug);
     });
   };
+  if ($("#dl-archive")) $("#dl-archive").onclick = (ev) => occupe(ev.currentTarget, () => telechargerArchive(p.slug));
   A.reveler($("#zone-etape"));
+}
+
+/** Charge une bibliothèque une seule fois (JSZip pour l'archive assemblée dans le navigateur). */
+function chargerScript(url) {
+  S.scripts = S.scripts || {};
+  return (S.scripts[url] = S.scripts[url] || new Promise((ok, ko) => {
+    const s = document.createElement("script");
+    s.src = url; s.onload = ok; s.onerror = () => { delete S.scripts[url]; ko(new Error("Module de compression indisponible : vérifiez la connexion internet.")); };
+    document.head.appendChild(s);
+  }));
+}
+
+function enregistrerBlob(blob, nom) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = nom;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+/** Archive de l'étude. Sur le PC, le serveur l'envoie telle quelle. En ligne, Vercel refuse les réponses de plus de 4,5 Mo :
+ *  le navigateur télécharge alors les fichiers un par un et assemble lui-même le ZIP. */
+async function telechargerArchive(slug) {
+  if (!(S.params || {}).en_ligne) { window.location.href = `/api/projets/${slug}/archive`; return; }
+  await chargerScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+  const plan = await api("GET", `/api/projets/${slug}/archive/plan`);
+  const zip = new window.JSZip(), manquants = [];
+  let n = 0;
+  for (const f of plan.fichiers) {
+    toast(`Archive : ${++n} / ${plan.fichiers.length} fichiers…`);
+    try {
+      const r = await fetch(f.url, { credentials: "same-origin" });
+      if (!r.ok) { let m = `erreur ${r.status}`; try { m = (await r.json()).erreur || m; } catch { /* réponse non JSON */ } throw new Error(m); }
+      zip.file(f.zip, await r.blob());
+    } catch (err) { manquants.push(`${f.zip} : ${err.message}`); }
+  }
+  zip.file("Historique.txt", plan.historique);
+  if (manquants.length) zip.file("Fichiers_manquants.txt", "Fichiers non inclus dans cette archive :\n\n" + manquants.join("\n") + "\n");
+  enregistrerBlob(await zip.generateAsync({ type: "blob", compression: "DEFLATE" }), plan.nom);
+  toast(manquants.length ? `Archive téléchargée, sans ${manquants.length} fichier(s) : voir Fichiers_manquants.txt dans le ZIP.` : "Archive téléchargée.", manquants.length ? "erreur" : "succes");
+}
+
+/** PDF dans la version en ligne (ni Word ni LibreOffice) : l'aperçu du document est imprimé par le navigateur,
+ *  qui propose « Enregistrer au format PDF ». Sur le PC, l'export par Word reste plus fidèle. */
+function imprimerDoc(m, maj, nomFichier) {
+  if (!m) return toast("Aperçu indisponible pour ce document.", "erreur");
+  const titre = (nomFichier || m.titre || "document").replace(/\.docx$/i, "");
+  const cadre = document.createElement("iframe");
+  cadre.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  cadre.srcdoc = `<!doctype html><html lang="fr" data-theme="clair"><head><meta charset="utf-8"><title>${esc(titre)}</title>
+    <link rel="stylesheet" href="/static/app.css"><style>
+      @page { size: A4 ${m.paysage ? "landscape" : "portrait"}; margin: 16mm 15mm; }
+      html, body { background: #fff !important; margin: 0; }
+      .page { box-shadow: none !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+      .page .couv { page-break-after: always; break-after: page; }
+      table, figure, .kpis { break-inside: avoid; } h2, h3 { break-after: avoid; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    </style></head><body>${rendreModele(m, maj)}</body></html>`;
+  cadre.onload = async () => {
+    const doc = cadre.contentDocument;
+    await Promise.all([...doc.images].map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; }))));
+    const avant = document.title;
+    document.title = titre;  // nom proposé pour le fichier PDF
+    cadre.contentWindow.focus();
+    cadre.contentWindow.print();
+    setTimeout(() => { document.title = avant; cadre.remove(); }, 1500);
+  };
+  document.body.appendChild(cadre);
+  toast("Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF ».");
 }
 
 /** Onglet Restitution : supports tirés du rapport d'analyse pour présenter les résultats. */

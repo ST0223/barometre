@@ -498,6 +498,24 @@ def restitution_generer(slug):
     return ok(p)
 
 
+@app.get("/api/projets/<slug>/archive/plan")
+def archive_plan(slug):
+    """Liste des fichiers de l'archive : le navigateur les télécharge un à un et assemble le ZIP (version en ligne)."""
+    return jsonify(moteur.plan_archive(_projet(slug)))
+
+
+@app.get("/api/projets/<slug>/archive/fichier/<path:chemin>")
+def archive_fichier(slug, chemin):
+    """Un fichier de l'archive pris dans les versions validées ou les données (base des soumissions) de l'étude."""
+    _projet(slug)
+    racine = store.dossier(slug).resolve()
+    cible = (racine / chemin).resolve()
+    permis = cible.parent != racine and cible.relative_to(racine).parts[0] in ("versions", "donnees") if racine in cible.parents else False
+    if not permis or (cible.relative_to(racine).parts[0] == "donnees" and cible.suffix != ".csv") or not cible.is_file():
+        abort(404)
+    return _envoyer(cible)
+
+
 @app.get("/api/projets/<slug>/archive")
 def archive(slug):
     chemin = moteur.chemin_archive(_projet(slug))
@@ -593,7 +611,12 @@ def telecharger(slug, nom):
 def media(chemin):
     """Images des graphiques (aperçu des documents)."""
     cible = (DONNEES_DIR / chemin).resolve()
-    if PROJETS_DIR.resolve() not in cible.parents or cible.suffix.lower() not in (".png", ".jpg") or not cible.exists():
+    if PROJETS_DIR.resolve() not in cible.parents or cible.suffix.lower() not in (".png", ".jpg"):
+        abort(404)
+    rel = cible.relative_to(PROJETS_DIR.resolve()).parts
+    if not cible.exists() and len(rel) >= 3 and rel[1] == "graphiques" and store.dossier(rel[0]).exists():
+        moteur.redessiner_graphiques(store.charger(rel[0]))  # graphique absent ici (version en ligne) : redessiné depuis l'analyse
+    if not cible.exists():
         abort(404)
     return send_file(cible)
 
