@@ -271,24 +271,31 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
     d.intercalaire(3, "Section par section", f"Les questions de A à {derniere}, avec leurs consignes")
     for sec in quest["sections"]:
         qs = sec["ids"]
-        for k in range(0, len(qs), 6):
-            s = d.contenu(f"Section {sec['lettre']} · {sec['titre']}" + (" (suite)" if k else ""))
-            for j, q in enumerate(qs[k:k + 6]):
-                x, y = 0.6 + (j % 2) * 6.15, 1.25 + (j // 2) * 1.7
+        pages = max(math.ceil(len(qs) / 6), 1)
+        par_page = math.ceil(len(qs) / pages) if qs else 1  # pages équilibrées : pas de « suite » avec une seule question
+        for n_page, k in enumerate(range(0, len(qs), par_page), 1):
+            s = d.contenu(f"Section {sec['lettre']} · {sec['titre']}" + (f"  ({n_page}/{pages})" if pages > 1 else ""))
+            for j, q in enumerate(qs[k:k + par_page]):
+                y = 1.3 + j * 0.88
                 reservee = bool(q.get("profils"))
-                d.forme(s, x, y, 5.95, 1.55, JAUNE if reservee else CLAIR)
-                d.forme(s, x + 0.15, y + 0.12, 0.75, 0.32, BLEU, arrondi=0.5)
-                d.texte(s, x + 0.15, y + 0.12, 0.75, 0.32, q["var"], 13, True, "FFFFFF", PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
-                d.texte(s, x + 1.05, y + 0.12, 2.6, 0.32, TYPE_LIB.get(q["type"], q["type"]), 12, couleur=GRIS, ancre=MSO_ANCHOR.MIDDLE)
+                d.forme(s, 0.6, y, 12.1, 0.8, JAUNE if reservee else CLAIR)
+                d.forme(s, 0.6, y, 0.09, 0.8, OR if reservee else BLEU, MSO_SHAPE.RECTANGLE)
+                d.forme(s, 0.85, y + 0.23, 0.78, 0.34, BLEU, arrondi=0.5)
+                d.texte(s, 0.85, y + 0.23, 0.78, 0.34, q["var"], 13, True, "FFFFFF", PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
+                cons = [c for c in consignes[q["id"]][1:] if not c.startswith("Poser seulement si") or not reservee]
+                consigne = " ".join(cons)
+                if len(consigne) > 115:
+                    consigne = consigne[:112].rsplit(" ", 1)[0] + "…"
+                taille = 15 if len(q["texte"]) < 95 else 13
+                d.texte(s, 1.85, y + 0.06, 7.75, 0.68,
+                        [q["texte"]] + ([[(consigne, {"taille": 11, "gras": False, "italique": True, "couleur": CONSIGNE})]] if consigne else []),
+                        taille, True, MARINE, ancre=MSO_ANCHOR.MIDDLE)
+                d.texte(s, 9.8, y + 0.06, 1.35 if reservee else 2.7, 0.68, TYPE_LIB.get(q["type"], q["type"]), 12, couleur=GRIS,
+                        ancre=MSO_ANCHOR.MIDDLE)
                 if reservee:
                     etiquette = ", ".join(lib.get(c, c) for c in q["profils"])
-                    d.forme(s, x + 3.75, y + 0.12, 2.05, 0.32, OR, arrondi=0.5)
-                    d.texte(s, x + 3.75, y + 0.12, 2.05, 0.32, etiquette[:24], 11, True, MARINE, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
-                cons = [c for c in consignes[q["id"]][1:] if not c.startswith("Poser seulement si") or not reservee]
-                taille = 14 if len(q["texte"]) < 110 else 12
-                d.texte(s, x + 0.15, y + 0.52, 5.65, 0.97,
-                        [q["texte"]] + ([[(" ".join(cons)[:150], {"taille": 11, "gras": False, "italique": True, "couleur": CONSIGNE})]] if cons else []),
-                        taille, True, MARINE)
+                    d.forme(s, 11.15, y + 0.22, 1.4, 0.36, OR, arrondi=0.5)
+                    d.texte(s, 11.2, y + 0.22, 1.3, 0.36, etiquette[:18], 10, True, MARINE, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE)
 
     # ------------------------------------------------ 04 L'outil et les quotas
     d.intercalaire(4, "L'outil et les quotas", f"{outil}, objectifs par enquêteur, contrôle qualité")
@@ -344,7 +351,15 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
                 lab = next((m["label"] for m in parent["modalites"] if m["code"] == q["condition_sur"][1]), q["condition_sur"][1])
                 sauts.append([parent["var"], f"« {lab} »", f"Poser {q['var']}"])
     s = d.contenu("Les sauts à connaître par cœur")
-    d.tableau(s, 0.6, 1.35, 12.1, ["Question", "Si la réponse est…", "Alors"], sauts[:13], [1.2, 3.5, 3.5], 13)
+    sauts = sauts[:11]
+    d.tableau(s, 0.6, 1.35, 12.1, ["Question", "Si la réponse est…", "Alors"], sauts, [1.4, 4.2, 4.2], 15)
+    if len(sauts) <= 7:  # peu de sauts : rappel de la conduite à tenir sous le tableau
+        y = 1.35 + 0.37 * (len(sauts) + 1) + 0.5
+        d.forme(s, 0.6, y, 12.1, 1.45, JAUNE)
+        d.icone(s, 0.9, y + 0.3, "filtre", 0.85)
+        d.texte(s, 2.0, y + 0.22, 10.4, 0.4, "Les sauts sont appliqués par l'outil", 17, True, MARINE)
+        d.texte(s, 2.0, y + 0.68, 10.4, 0.7, "Ne jamais forcer une réponse pour passer à la suite : si un écran attendu n'apparaît pas, "
+                "vérifier la réponse précédente avec le répondant.", 14, couleur=BRUN)
 
     s = d.contenu("Réponses exclusives et nombre de réponses")
     d.forme(s, 0.6, 1.4, 6.2, 4.6, CLAIR)
