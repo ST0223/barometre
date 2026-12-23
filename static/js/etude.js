@@ -1,3 +1,23 @@
+/* Modèles de baromètres Datatym proposés au lancement d'une étude. */
+const MODELES = [
+  { cle: "affaires", sur: "Conjoncture", titre: "Climat des affaires", mot: "CONFIANCE",
+    desc: "Mesurer la confiance des entreprises, l'activité, la trésorerie et les intentions d'investissement, profil par profil.",
+    theme: "Climat des affaires dans le commerce formel", objectif: "Mesurer la confiance des entreprises et anticiper l'évolution de leur activité",
+    cible: "DG, responsables, vendeurs", secteur: "Commerce formel", fond: ["#081F5C", "#0087E0", "#00B4D8"], indicateurs: ["Indice de confiance", "Solde d'activité", "Perspectives d'emploi", "Contraintes"] },
+  { cle: "numerique", sur: "Transformation", titre: "Numérique et IA", mot: "MATURITÉ",
+    desc: "Suivre l'adoption de l'IA, le niveau de digitalisation, les freins et les priorités d'investissement des organisations.",
+    theme: "Adoption de l'IA et transformation numérique des entreprises", objectif: "Mesurer la maturité numérique et l'adoption de l'IA dans les organisations",
+    cible: "Dirigeants, DSI, employés", secteur: "", fond: ["#000F22", "#334EAC", "#7096D1"], indicateurs: ["Indice de maturité", "Usage de l'IA", "Freins", "Intentions 2027"] },
+  { cle: "emploi", sur: "Capital humain", titre: "Emploi et talents", mot: "ENGAGEMENT",
+    desc: "Comprendre la satisfaction, la reconnaissance, le pouvoir d'achat et les intentions de mobilité des actifs.",
+    theme: "Engagement et mobilité des talents", objectif: "Mesurer la satisfaction, l'engagement et les intentions de mobilité des actifs",
+    cible: "Salariés, managers, DRH", secteur: "", fond: ["#03045E", "#0077B6", "#90E0EF"], indicateurs: ["Indice de confiance des actifs", "Satisfaction", "Intention de départ", "Attentes"] },
+  { cle: "opinion", sur: "Société", titre: "Opinion et consommation", mot: "PERCEPTION",
+    desc: "Suivre la perception des ménages sur le pouvoir d'achat, les prix et les services, édition après édition.",
+    theme: "Pouvoir d'achat et perception des ménages", objectif: "Suivre la perception des ménages sur le pouvoir d'achat et les services",
+    cible: "Chefs de ménage, jeunes actifs", secteur: "", fond: ["#081F5C", "#5B86B6", "#C0E6FD"], indicateurs: ["Indice synthétique", "Situation actuelle", "Perspectives", "Attentes"] },
+];
+
 /* Page « Lancer une étude » : les éléments essentiels, saisis une fois, avec aperçu vivant */
 "use strict";
 

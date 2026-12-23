@@ -41,6 +41,11 @@ def statut(projet, cle):
     return "a_generer"
 
 
+# documents qui ne sont plus produits : masqués dans les études existantes jusqu'à leur prochaine mise à jour
+RETIRES = ("_QuestionnaireDigital_", "_AnnonceRecrutement_", "_BudgetCollecte_", "_Calendrier_Quotas_",
+           "_Liste_Enqueteurs_A_Renseigner_", "_Note_Synthese_", "_Communique_Presse_")
+
+
 def vue(projet):
     """Projet enrichi pour l'interface."""
     v = dict(projet)
@@ -49,7 +54,14 @@ def vue(projet):
         e = dict(projet["etapes"][cle])
         e["statut"] = statut(projet, cle)
         e["libelle"] = LIBELLES[cle]
+        e["fichiers"] = [x for x in e.get("fichiers") or [] if not any(r in x["fichier"] for r in RETIRES)]
+        docs_etape = getattr(MODULES[cle], "DOCS", None)
+        if docs_etape is not None and e.get("docs"):
+            e["docs"] = {k: d for k, d in e["docs"].items() if k in docs_etape}
         v["etapes"][cle] = e
+    if v.get("restitution"):
+        v["restitution"] = dict(v["restitution"], fichiers=[x for x in v["restitution"].get("fichiers") or []
+                                                           if not any(r in x["fichier"] for r in RETIRES)])
     if (_data(projet, "collecte") or {}).get("rappels") is not None or (_data(projet, "collecte") or {}).get("stats"):
         v["etapes"]["collecte"]["rappels_synthese"] = rappels.synthese(projet)
     # situation financière estimée à date (onglet Bilan financier), recalculée à chaque affichage
@@ -114,7 +126,7 @@ def fusionner(nouveaux, anciens):
 
 AUTEUR = "DATATYM"
 # Documents destinés à l'extérieur : pas de mention « document interne »
-EXTERNES = {"note_recrutement", "questionnaire_digital"}
+EXTERNES = set()
 
 
 def page_de_garde(projet, docs, cle):
@@ -209,9 +221,6 @@ def exporter(projet, cle):
             ajout("Fichier d'import QuestionPro", f)
     if cle == "echantillonnage":
         q = _data(projet, "questionnaire")
-        f = store.nom_fichier(projet, "Calendrier_Quotas", v, "xlsx")
-        echantillonnage.calendrier_xlsx(out / f, e["data"])
-        ajout("Calendrier et quotas détaillés", f)
         f = store.nom_fichier(projet, "Formation_Enqueteurs", v, "pptx")
         formation.generer_pptx(out / f, projet, _data(projet, "cadrage"), q, e["data"])
         ajout("Présentation de formation des enquêteurs", f)
@@ -230,9 +239,6 @@ def exporter(projet, cle):
                 ajout(affiche + (" (à compléter : liste des RH non importée)" if code == "Lettre_Introduction" and not e["data"].get("equipe_rh") else ""), f)
             except Exception:  # un document terrain manquant ne bloque pas l'étape
                 logging.exception("Document terrain %s", code)
-        f = store.nom_fichier(projet, "Liste_Enqueteurs_A_Renseigner", v, "xlsx")
-        equipe.modele_xlsx(out / f, e["data"]["zones"], e["data"].get("besoin") or {}, e["data"].get("reserve") or {})
-        ajout("Liste des enquêteurs à renseigner par les RH (jointe à la demande de recrutement)", f)
     if cle == "suivi" and collecte.chemin_donnees(projet).exists():
         f = store.nom_fichier(projet, "Etat_Paiement_Enqueteurs", v, "xlsx")
         if paiement.xlsx(out / f, projet):

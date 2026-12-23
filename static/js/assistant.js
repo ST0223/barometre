@@ -9,7 +9,7 @@
   // page ouverte : libellé pour Claude, étude éventuelle et suggestions adaptées
   function ecran() {
     const { h } = lireRoute();
-    const page = h[0] === "p" ? "projet" : h[0] || "accueil";
+    const page = h[0] === "p" ? "projet" : h[0] || "etudes";
     if (page === "projet" && h[1]) {
       const etape = h[2] || "";
       const lib = ETAPES[etape] || "tableau de l'étude";

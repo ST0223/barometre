@@ -33,8 +33,8 @@ const STATUTS = { verrouille: "Verrouillée", a_generer: "À générer", brouill
 const ETAPES_INFO = {
   fiche: { court: "Fiche", desc: "Les sept paramètres du baromètre, saisis une seule fois." },
   cadrage: { court: "Cadrage", desc: "Contexte, objectifs, cible, champ, taille visée, durée et surtout la liste des indicateurs recherchés : la base de tout le reste.", produit: ["Note de cadrage (Word, PDF)"] },
-  questionnaire: { court: "Questionnaire", desc: "Questions construites à partir des indicateurs validés, adaptées à chaque profil, avec message de consentement et durée estimée.", produit: ["Questionnaire terrain et digital", "Dictionnaire des variables", "Formulaire de l'outil choisi : XLSForm Kobo ou import QuestionPro"] },
-  echantillonnage: { court: "Échantillonnage", desc: "Quotas zone × profil, répartition par enquêteur, calendrier jour par jour, budget de collecte, annonce de recrutement, demande aux RH et formation.", produit: ["Note d'échantillonnage", "Annonce de recrutement", "Demande aux RH", "Budget de collecte (interne)", "Calendrier et quotas (Excel)", "PowerPoint de formation", "Fichier enquêteurs pour les RH", "Liste Kobo de l'équipe (après import)"] },
+  questionnaire: { court: "Questionnaire", desc: "Questions construites à partir des indicateurs validés, adaptées à chaque profil, avec message de consentement et durée estimée.", produit: ["Questionnaire (Word)", "Dictionnaire des variables", "Formulaire de l'outil choisi : XLSForm Kobo ou import QuestionPro"] },
+  echantillonnage: { court: "Échantillonnage", desc: "Quotas zone × profil, répartition par enquêteur, calendrier jour par jour, budget de collecte, demande aux RH et formation.", produit: ["Note d'échantillonnage et budget de collecte (interne)", "Demande aux RH", "PowerPoint de formation", "Documents terrain : guide, lettre d'introduction, ordres de mission"] },
   methodologie: { court: "Méthodologie", desc: "Assemblage automatique des étapes précédentes : méthode, échantillonnage, questionnaire, indicateurs et modes de calcul, outils, traitement.", produit: ["Note méthodologique"] },
   collecte: { court: "Collecte", desc: "Import des soumissions (fichier Kobo/QuestionPro ou API Kobo) et tableau de bord : avancement par enquêteur, zone et quota, écarts au calendrier.", produit: ["Tableau de bord", "Base des soumissions"] },
   suivi: { court: "Note de suivi", desc: "Bilan de la collecte à partir du tableau de bord : réalisé contre prévu, questionnaires reçus et valides, incidents, qualité des données, bilan financier.", produit: ["Note de suivi des enquêtes"] },
@@ -164,9 +164,8 @@ async function router() {
   A.nettoyer();
   const { h, params } = lireRoute();
   const app = $("#app");
-  const page = h[0] === "p" ? "projet" : h[0] || "accueil";
+  const page = h[0] === "p" ? "projet" : h[0] || "etudes";  // plus de page d'accueil : on arrive sur les études
   document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("actif", a.dataset.nav === (page === "projet" ? "etudes" : page === "importer" ? "nouveau" : page)));
-  $("#nav").classList.toggle("sur-sombre", page === "accueil" || page === "projet");
   const memePage = page === "projet" && S.projet && S.projet.slug === h[1];
   if (!memePage) window.scrollTo(0, 0);
   if (page === "nouveau") { S.projet = null; await chargerListe(); return vueEtude(app, params); }
@@ -187,9 +186,7 @@ async function router() {
     chargerListe();
     return vueProjet(!memePage);
   }
-  S.projet = null;
-  await chargerListe();
-  vueAccueil(app);
+  location.replace("#/etudes");  // adresse inconnue (ou ancien lien vers l'accueil) : retour aux études
 }
 
 function etapeCourante(p) {
@@ -506,7 +503,7 @@ function panneauCloture() {
   placerCurseurOnglet();
   const prod = $("#produire-restitution");
   if (prod) prod.onclick = (ev) => occupe(ev.currentTarget, async () => {
-    toast("Préparation des supports : présentation, note de synthèse, infographie, communiqué… (quelques secondes)");
+    toast("Préparation des supports : présentation et infographie… (quelques secondes)");
     const r = await api("POST", `/api/projets/${p.slug}/restitution`);
     majProjet(r, "Supports de restitution prêts.");
   });
@@ -532,9 +529,7 @@ function panneauCloture() {
 /** Onglet Restitution : supports tirés du rapport d'analyse pour présenter les résultats. */
 const SUPPORTS_RESTITUTION = [
   ["pptx", "Présentation des résultats", "Support de la réunion de restitution : messages clés, chiffres, résultats commentés, méthode et limites."],
-  ["docx", "Note de synthèse", "L'essentiel en deux pages pour le dirigeant ou le client."],
   ["png", "Infographie", "Format portrait 1080 × 1350 pour LinkedIn, WhatsApp ou une newsletter."],
-  ["docx", "Communiqué de presse", "Annonce publique des résultats, à relire et compléter (citation, contact) avant diffusion."],
 ];
 function ongletRestitution(p) {
   const rap = p.etapes.rapport;
@@ -1068,7 +1063,7 @@ function editeurQuestions(z, e) {
     ${e.statut !== "valide" ? `<div class="reprise-note"><div><b>${xls ? "Remplacer par un autre formulaire XLSForm" : "Importer un formulaire XLSForm (Kobo)"}</b><span class="aide">Le script conçu dans Kobo devient la source du questionnaire : indicateurs et profils sont repris de ses questions, la note de cadrage est mise à jour.</span></div>
       <label class="btn btn-petit">${ico("upload")} Choisir le fichier<input type="file" id="imp-xlsform" accept=".xlsx,.xls" hidden></label></div>` : ""}
     ${e.collecte_commencee ? `<div class="bandeau alerte">${ico("lock")}<div><b>La collecte a commencé.</b> Les réponses reçues sont rangées par variable : vous pouvez ajouter des questions en fin de section, mais pas déplacer ni retirer celles qui existent.</div></div>` : ""}
-    ${d.alerte_duree ? `<div class="bandeau alerte">${ico("alert")}<div>La version terrain dépasse le plafond de 15 minutes pour au moins un profil. Retirez des questions ou rendez-les facultatives.</div></div>` : ""}
+    ${d.alerte_duree ? `<div class="bandeau alerte">${ico("alert")}<div>Le questionnaire dépasse le plafond de 15 minutes pour au moins un profil. Retirez des questions ou rendez-les facultatives.</div></div>` : ""}
     ${(() => {
       const qs = W.sections.flatMap((s) => s.ids);
       const ind = qs.filter((q) => q.indicateur).length;
@@ -1411,7 +1406,7 @@ function blocEquipe(d, P) {
   return `<div id="bloc-equipe" style="margin-bottom:18px">
     <div class="lib" style="margin-bottom:6px">Équipe d'enquêteurs <span class="ex">${eq.length ? `liste des RH : ${titulaires.length} titulaires, ${eq.length - titulaires.length} réserves` : `${d.nb_enqueteurs} titulaires et ${Object.values(reserve).reduce((a, b) => a + b, 0)} réserves à recruter ; Enq1, Enq2… en attendant la liste des RH`}</span></div>
     <div class="actions" style="margin-bottom:10px;flex-wrap:wrap">${telecharger}${importer}${eq.length || (P.noms_enqueteurs || []).length ? `<button class="btn btn-ed" data-equipe-retirer>Revenir à Enq1, Enq2…</button>` : ""}</div>
-    ${eq.length ? "" : `<p class="aide" style="margin-top:0">Envoyez aux RH la demande de recrutement, l'annonce à publier et le fichier Excel : ils le renvoient avec une ligne par enquêteur retenu (nom, prénom, pays de résidence, ville, téléphone avec indicatif, mail, rôle titulaire ou réserve, moyen et numéro de paiement). Les identifiants sont attribués ici, à l'import.</p>`}
+    ${eq.length ? "" : `<p class="aide" style="margin-top:0">Envoyez aux RH la demande de recrutement (profil recherché compris) et le fichier Excel du bouton ci-dessous : ils le renvoient avec une ligne par enquêteur retenu (nom, prénom, pays de résidence, ville, téléphone avec indicatif, mail, rôle titulaire ou réserve, moyen et numéro de paiement). Les identifiants sont attribués ici, à l'import.</p>`}
     ${lu && (lu.alertes.length || lu.rejetes.length) ? `<div class="bandeau alerte" style="margin-bottom:10px">${ico("alert")}<div><b>À vérifier dans « ${esc(lu.fichier)} » :</b><ul style="margin:6px 0 0;padding-left:18px">
       ${lu.rejetes.map((x) => `<li><b>Non retenu</b> — ${esc(x)}</li>`).join("")}${lu.alertes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>` : ""}
     ${eq.length ? `<div class="puces" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${parPays.map(([z, n, b, nr, br]) =>
@@ -1557,7 +1552,7 @@ function editeurRecrutement(z, e) {
   const champ = (k, l, type = "input", plein = false) => `<div class="champ ${plein ? "plein" : ""}"><label>${esc(l)}</label>${type === "area" ? `<textarea class="saisie" rows="4" data-r="${k}">${esc(Array.isArray(R[k]) ? R[k].join("\n") : R[k])}</textarea>` : `<input class="saisie" ${type === "date" ? 'type="date"' : ""} data-r="${k}" value="${esc(R[k])}">`}</div>`;
   z.className = "carte-corps";
   z.innerHTML = `<div class="grille-2">
-    <p class="aide plein" style="margin-top:0">Annonce publiée sur le site d'emploi (lue par les candidats et par l'ATS). La demande aux RH, avec le besoin par pays, la rémunération et le fichier Excel, est produite à part à partir du plan.</p>
+    <p class="aide plein" style="margin-top:0">Profil recherché, repris dans la demande de recrutement aux RH, qui publient l'annonce sur le site d'emploi.</p>
     ${champ("intitule", "Intitulé de l'annonce", "input", true)}
     ${champ("experience", "Expérience d'enquête minimale")}${champ("diplome", "Diplôme minimum")}
     ${champ("contact", "Site de dépôt des candidatures")}${champ("objet", "Objet de la candidature")}

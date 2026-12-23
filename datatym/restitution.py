@@ -15,9 +15,7 @@ from .store import dossier, maintenant, nom_fichier
 SUPPORTS = [
     ("pptx", "Restitution_Resultats", "Présentation des résultats (PowerPoint)",
      "Support de la réunion de restitution : messages clés, chiffres, résultats commentés, méthode."),
-    ("docx", "Note_Synthese", "Note de synthèse (Word)", "L'essentiel en deux pages pour le dirigeant ou le client."),
     ("png", "Infographie", "Infographie (image)", "Format portrait 1080 × 1350 pour LinkedIn, WhatsApp ou une newsletter."),
-    ("docx", "Communique_Presse", "Communiqué de presse (Word)", "Annonce publique des résultats, à relire et compléter avant diffusion."),
 ]
 MAX_RESULTATS = 8  # indicateurs détaillés dans la présentation
 
@@ -222,64 +220,7 @@ def pptx(chemin, projet, c=None):
 
 
 # ------------------------------------------------------------------ note de synthèse
-def note_synthese(chemin, projet, c=None):
-    c = c or _contexte(projet)
-    x = c["x"]
-    blocs_ens = [liste(c["enseignements"][:4])] if c["enseignements"] else []
-    modele = {
-        "titre": c["fiche"]["theme"], "surtitre": "", "sous_titre": "Note de synthèse",
-        "meta": [f"{c['n']} répondants · {len(c['zones'])} {'pays' if c['pays'] else 'zones'}", f"Version du {aujourdhui()}", "Auteur : DATATYM"],
-        "en_tete": f"{c['titre']} — Note de synthèse", "pied": "Datatym",
-        "sections": [
-            section("bref", "L'essentiel", [
-                chiffres([{"valeur": v, "libelle": _court(l, 80)} for v, l in c["chif"][:4]]),
-                p(f"Résultats {du_barometre(c['fiche']['theme'])}, établis à partir de {c['n']} répondants"
-                  + (f" (collecte {c['collecte']})" if c["collecte"] else "")
-                  + f" dans {len(c['zones'])} {'pays' if c['pays'] else 'zones'} ({', '.join(c['zones'])})."),
-            ]),
-            section("messages", "Les messages clés", [liste(c["messages"][:5])]),
-        ] + ([section("indice", "Indice H&C de Maturité IA", [p(c["R"].lecture_indice_hc(x))])] if x else []) + [
-            section("enseignements", "Enseignements", blocs_ens or [p("Voir le rapport d'analyse.")]),
-            section("conclusion", "Conclusion", [p(c["conclusion"] or "Voir le rapport d'analyse.")]),
-            section("methode", "Méthode", [p(f"Enquête quantitative par questionnaire (cible : {c['fiche']['cible']}) ; échantillon par quotas ; "
-                                           f"marge d'erreur indicative sur l'ensemble : {fmt_marge(c['n'])} (IC à 95 %). "
-                                           "Le détail figure dans le rapport d'analyse et la note méthodologique.", "note")]),
-        ],
-    }
-    rendre_modele(modele, chemin, projet)
-    return chemin
-
-
 # ------------------------------------------------------------------ communiqué de presse
-def communique(chemin, projet, c=None):
-    c = c or _contexte(projet)
-    params = charger_parametres()
-    msgs = c["messages"]
-    zones = ", ".join(c["zones"])
-    modele = {
-        "titre": _court(msgs[0], 140) if msgs else c["titre"], "surtitre": "", "sous_titre": "Communiqué de presse",
-        "meta": [("Résultats provisoires : à diffuser une fois la collecte terminée" if c["provisoire"] else f"Pour diffusion à partir du {aujourdhui()}"),
-                 "Auteur : DATATYM"],
-        "en_tete": f"{c['titre']} — Communiqué de presse", "pied": "Datatym",
-        "sections": [
-            section("chapeau", "", [p(
-                f"**Datatym publie les résultats {du_barometre(c['fiche']['theme'])}**, une enquête "
-                + (f"menée {c['collecte']}" if c["collecte"] and not c["provisoire"] else f"{c['collecte']}" if c["collecte"] else "menée")
-                + f" auprès de {c['n']} répondants ({c['fiche']['cible']}) dans {len(c['zones'])} {'pays' if c['pays'] else 'zones'} : {zones}.")]),
-            section("resultats", "Les principaux résultats", [liste(msgs[1:5] if len(msgs) > 1 else msgs)]),
-        ] + ([section("enjeux", "Ce que cela signifie", [p(c["enseignements"][0])])] if c["enseignements"] else []) + [
-            section("citation", "Citation", [p("[Citation du porte-parole de Datatym à ajouter avant diffusion.]", "note")]),
-            section("methode", "Méthodologie", [p(
-                f"Enquête quantitative par questionnaire, échantillon par quotas de {c['n']} répondants ; marge d'erreur indicative "
-                f"{fmt_marge(c['n'])} (intervalle de confiance à 95 %). Aucun résultat n'est publié pour un groupe de moins de 30 répondants.")]),
-            section("apropos", "À propos de Datatym", [p(params.get("presentation_datatym", ""))]),
-            section("contact", "Contact presse", [p("[Nom, téléphone et mail du contact presse à ajouter.]", "note")]),
-        ],
-    }
-    rendre_modele(modele, chemin, projet)
-    return chemin
-
-
 # ------------------------------------------------------------------ infographie
 def infographie(chemin, projet, c=None):
     import matplotlib
@@ -329,7 +270,7 @@ def generer(projet):
     out = dossier(projet["slug"]) / "livrables"
     out.mkdir(parents=True, exist_ok=True)
     v = projet["etapes"]["rapport"].get("version") or 1
-    faire = {"Restitution_Resultats": pptx, "Note_Synthese": note_synthese, "Infographie": infographie, "Communique_Presse": communique}
+    faire = {"Restitution_Resultats": pptx, "Infographie": infographie}
     fichiers = []
     for ext, code, nom, desc in SUPPORTS:
         f = nom_fichier(projet, code, v, ext)

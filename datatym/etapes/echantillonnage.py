@@ -9,10 +9,10 @@ from ..config import auteur_fichiers, charger_parametres
 from ..outils import aujourdhui, date_courte, date_fr, debut_collecte, fcfa, fmt_marge, jours_collecte, nombre, pct, repartir
 
 DOCS = {
-    "note_echantillonnage": ("NoteEchantillonnage", "Note d'échantillonnage des enquêteurs"),
-    "note_recrutement": ("AnnonceRecrutement", "Annonce de recrutement des enquêteurs"),
+    # le budget de collecte fait partie de la note d'échantillonnage (document interne) ; plus d'annonce séparée :
+    # le profil recherché figure dans la demande aux RH, qui publient l'annonce
+    "note_echantillonnage": ("NoteEchantillonnage", "Note d'échantillonnage et budget de collecte"),
     "demande_rh": ("DemandeRecrutementRH", "Demande de recrutement aux RH"),
-    "budget_collecte": ("BudgetCollecte", "Budget de collecte"),
 }
 
 
@@ -293,8 +293,8 @@ def construire_docs(projet, data, quest):
         ] + ([p("Réserves, formées avec l'équipe et mobilisées pour remplacer un abandon (elles reprennent alors les quotas restants) : "
                 + ", ".join(f"{r['code']} {r['nom']} ({r['zone']})" for r in data["reserves"]) + ".")] if data.get("reserves") else []), source="auto"),
         section("calendrier", "4. Calendrier de collecte", [
-            p("Objectifs quotidiens par " + ("zone et par profil" if zones_cal else "profil") + ". Le détail par "
-              + ("" if zones_cal else "pays, ") + "enquêteur et jour figure dans le fichier Excel du calendrier."),
+            p("Objectifs quotidiens par " + ("zone et par profil" if zones_cal else "profil") + " ; les objectifs de chaque enquêteur "
+              "figurent dans le tableau de répartition ci-dessus."),
             tableau(["Jour"] + zones_cal + [lib[c] for c in codes] + ["Total", "Cumul"], cal, "Quotas journaliers", taille=8.5),
             tableau(["Moment", "Activité"], [
                 [date_fr(jours[0] - timedelta(days=1), True), f"Formation des enquêteurs et des réserves {formation_texte(data['params'].get('hypotheses'))}, prise en main de l'outil et pré-test"],
@@ -309,10 +309,17 @@ def construire_docs(projet, data, quest):
     rec = data["recrutement"]
     sections.append(section("profils_enq", f"{len(sections) + 1}. Profils d'enquêteurs à rechercher", [
         liste([f"Diplôme minimum : {rec['diplome']}.", f"Expérience d'enquête : {rec['experience']} minimum."] + rec["competences"]),
-        p("L'annonce de recrutement reprend ces critères pour publication."),
+        p("La demande de recrutement adressée aux RH reprend ces critères pour l'annonce à publier."),
     ]))
+    # budget de collecte à la suite du plan (document interne) : mêmes sections, numérotées après celles du plan
+    budget_doc = doc_budget(projet, data, jours)
+    for k, s in enumerate(budget_doc["sections"]):
+        intitule = s["titre"].split(". ", 1)[-1]
+        s["id"] = f"budget_{s['id']}"
+        s["titre"] = f"{len(sections) + 1}. Budget de collecte" + ("" if k == 0 else f" : {intitule[0].lower()}{intitule[1:]}")
+        sections.append(s)
     note = {
-        "titre": "Note d'échantillonnage des enquêteurs", "surtitre": "Baromètre Datatym", "sous_titre": fiche["theme"],
+        "titre": "Note d'échantillonnage et budget de collecte", "surtitre": "Baromètre Datatym", "sous_titre": fiche["theme"],
         "meta": [f"{n} questionnaires · {data['nb_enqueteurs']} enquêteurs · {len(jours)} jours", f"Version du {aujourdhui()}"],
         "en_tete": f"Baromètre {fiche['theme']} — Note d'échantillonnage", "sections": sections,
     }
@@ -323,38 +330,7 @@ def construire_docs(projet, data, quest):
     hyp = data["params"].get("hypotheses") or {}
     en_ligne = hyp.get("formation", "en_ligne") == "en_ligne"
     formation = date_fr(jours[0] - timedelta(days=1))
-    # ---------- annonce publiée sur le site d'emploi : lue par les candidats et par l'ATS (pas de chiffres internes)
-    lieu = (rec.get("contact") or "").strip()
-    recrut = {
-        "titre": "Annonce de recrutement", "surtitre": "Datatym recrute", "sous_titre": rec["intitule"],
-        "meta": [f"Date limite de candidature : {date_fr(rec['date_candidature'])}"] + ([f"Candidature : {lieu}"] if lieu else []),
-        "en_tete": "Datatym — Annonce de recrutement",
-        "sections": [x for x in [
-            section("datatym", "À propos de Datatym", [p(rec["presentation"])]) if rec.get("presentation") else None,
-            section("mission", "La mission", [p(rec["mission"]), p("Tâches principales :"), liste(rec["taches"])]),
-            section("postes", "Postes à pourvoir", [
-                tableau([Z, "Postes"], [[z, str(besoin.get(z, 0))] for z in data["zones"]] + [["**Total**", f"**{sum(besoin.values())}**"]],
-                        f"Postes par {Z.lower()}"),
-                p("Chaque enquêteur travaille dans son pays de résidence." + (" Une liste de réserve est également constituée." if n_res else "")),
-            ], source="auto"),
-            section("profil", "Le profil recherché", [
-                liste([f"Diplôme : {rec['diplome']} minimum.", f"Expérience d'enquête : {rec['experience']} minimum."] + rec["competences"]),
-                p("Atouts :"), liste(rec.get("atouts") or [])]),
-            section("conditions", "Conditions", [liste([
-                f"Période de collecte : du {date_fr(jours[0])} au {date_fr(jours[-1])}.",
-                f"Formation obligatoire le {formation}, {formation_texte(hyp)}" + (" : prévoir une connexion internet stable." if en_ligne else "."),
-                rec.get("remuneration") or "Rémunération au questionnaire validé.",
-            ])], source="auto"),
-            section("candidature", "Comment postuler", [
-                p("Pièces à joindre :"), liste(rec.get("dossier") or []),
-                p((f"Candidature à déposer sur **{lieu}** " if lieu else "Candidature à déposer ")
-                  + f"au plus tard le **{date_fr(rec['date_candidature'])}**, avec pour objet : **{rec['objet']}**."),
-                p("Les candidatures sont présélectionnées automatiquement : indiquez clairement dans votre CV votre pays et votre ville de résidence, "
-                  "vos missions de collecte et les outils utilisés (KoboCollect, ODK, QuestionPro…). "
-                  "Les justificatifs seront demandés aux seuls candidats retenus.", "note"),
-            ]),
-        ] if x],
-    }
+    lieu = (rec.get("contact") or "").strip()  # site de dépôt des candidatures
     # ---------- demande interne aux RH : besoin, rémunération, calendrier, liste à retourner
     u = {c["cle"]: c for c in data["budget"].get("couts") or []}
     postes = {l["cle"] for l in data["budget"]["lignes"]}
@@ -372,7 +348,8 @@ def construire_docs(projet, data, quest):
         "en_tete": "Datatym — Demande de recrutement",
         "sections": [
             section("objet", "1. Objet de la demande", [p(
-                "Datatym demande au service des ressources humaines de publier l'annonce de recrutement jointe, de sélectionner "
+                "Datatym demande au service des ressources humaines de publier une annonce de recrutement sur le site d'emploi, "
+                "à partir du profil recherché ci-dessous, de sélectionner "
                 f"{sum(besoin.values())} enquêteurs titulaires{f' et {n_res} réserves' if n_res else ''}, "
                 "puis de retourner la liste des enquêteurs retenus dans le fichier Excel joint.")], source="auto"),
             section("besoin", f"2. Besoin par {Z.lower()}", [
@@ -382,16 +359,25 @@ def construire_docs(projet, data, quest):
                 p("Chaque enquêteur travaille dans son pays de résidence ; il est recruté pour toute la durée de la collecte."
                   + (" Les réserves suivent la même formation que les titulaires et ne sont mobilisées que pour remplacer un abandon." if n_res else "")),
             ], source="auto"),
-            section("remuneration", "3. Rémunération et paiement", [liste(paie),
+            section("profil", "3. Profil recherché pour l'annonce", [
+                liste([f"Diplôme : {rec['diplome']} minimum.", f"Expérience d'enquête : {rec['experience']} minimum."] + rec["competences"]),
+                *([p("Atouts :"), liste(rec["atouts"])] if rec.get("atouts") else []),
+                *([p(f"Mission : {rec['mission']}")] if rec.get("mission") else []),
+                *([p((f"Date limite de candidature : {date_fr(rec['date_candidature'])}." if rec.get("date_candidature") else "")
+                    + (f" Candidature à déposer sur {lieu}" if lieu else "")
+                    + (f", avec pour objet « {rec['objet']} »." if rec.get("objet") else ("." if lieu else "")))]
+              if rec.get("date_candidature") or lieu else []),
+            ]),
+            section("remuneration", "4. Rémunération et paiement", [liste(paie),
                 p("Ces conditions sont à présenter aux candidats retenus ; l'annonce publiée n'en donne pas le détail.", "note")], source="auto"),
-            section("calendrier", "4. Calendrier", [tableau(["Échéance", "Étape"], [
+            section("calendrier", "5. Calendrier", [tableau(["Échéance", "Étape"], [
                 [date_fr(rec["date_candidature"]), "Clôture des candidatures sur le site d'emploi"],
                 [date_fr(rec["date_limite"]), "Retour de la liste des enquêteurs retenus à Datatym"],
                 [formation, f"Formation obligatoire des titulaires et des réserves, {formation_texte(hyp)}"
                  + (" (lien communiqué aux enquêteurs retenus)" if en_ligne else "")],
                 [f"Du {date_fr(jours[0])} au {date_fr(jours[-1])}", "Collecte sur le terrain"],
             ], "Calendrier du recrutement et du terrain")], source="auto"),
-            section("livrable", "5. Livrable attendu : la liste des enquêteurs retenus", [
+            section("livrable", "6. Livrable attendu : la liste des enquêteurs retenus", [
                 p("La liste est renseignée dans le fichier Excel joint (feuille « Enquêteurs »), à raison d'une ligne par enquêteur retenu. "
                   "Elle sert à affecter les quotas, organiser la formation, envoyer à chacun son contrat, son ordre de mission "
                   "et les notes de suivi, puis à le payer."),
@@ -406,13 +392,12 @@ def construire_docs(projet, data, quest):
                        "Ne pas ajouter d'identifiant : Datatym l'attribue à chaque enquêteur à la réception de la liste "
                        f"(ENQ, code du pays et numéro d'ordre : {', '.join(equipe.identifiant(c, 1) for c in list(equipe.codes_zones(data['zones']).values())[:3])}…)."]),
             ]),
-            section("retour", "6. Retour de la liste", [
+            section("retour", "7. Retour de la liste", [
                 p(f"Le fichier renseigné est à retourner à **{retour}** au plus tard le **{date_fr(rec['date_limite'])}**, "
                   f"en précisant « {rec['intitule']} ».")]),
         ],
     }
-    return {"note_echantillonnage": note, "note_recrutement": recrut, "demande_rh": demande,
-            "budget_collecte": doc_budget(projet, data, jours)}
+    return {"note_echantillonnage": note, "demande_rh": demande}
 
 
 def doc_budget(projet, data, jours):
@@ -468,28 +453,3 @@ def doc_budget(projet, data, jours):
         "titre": "Budget de collecte", "surtitre": "Baromètre Datatym", "sous_titre": fiche["theme"],
         "meta": [f"Version du {aujourdhui()}"], "en_tete": f"Baromètre {fiche['theme']} — Budget de collecte", "sections": sections,
     }
-
-
-def calendrier_xlsx(chemin, data):
-    from ..formulaires import _feuille
-    from openpyxl import Workbook
-    lib = {pr["code"]: pr["libelle"] for pr in data["profils"]}
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Quotas journaliers"
-    lignes = []
-    for m in data["enqueteurs"]:
-        for d, jour in zip(data["jours"], m["par_jour"]):
-            for c, v in jour.items():
-                if v:
-                    lignes.append([d, m["nom"], m["zone"], lib.get(c, c), v])
-    _feuille(ws, ["date", "enquêteur", "zone", "profil", "objectif"], lignes)
-    ws2 = wb.create_sheet("Enquêteurs")
-    _feuille(ws2, ["ID", "nom", "zone", "ville", "téléphone", "mail", "objectif total"] + [lib[c] for c in lib],
-             [[m["code"], m["nom"], m["zone"]] + [(m.get("contact") or {}).get(k, "") for k in ("ville", "telephone", "mail")]
-              + [m["objectif"]] + [m["par_profil"].get(c, 0) for c in lib] for m in data["enqueteurs"]]
-             + [[r["code"], f"{r['nom']} (réserve)", r["zone"]] + [r["contact"].get(k, "") for k in ("ville", "telephone", "mail")] + [0] + [0 for c in lib]
-                for r in data.get("reserves") or []])
-    wb.properties.creator = wb.properties.lastModifiedBy = auteur_fichiers()
-    wb.save(chemin)
-    return chemin

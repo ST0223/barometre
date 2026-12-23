@@ -9,8 +9,8 @@ from ..secteurs import contient_informel, decouper_secteurs
 from .cadrage import indicateurs_actifs
 
 DOCS = {
-    "questionnaire_terrain": ("QuestionnaireTerrain", "Questionnaire — version terrain"),
-    "questionnaire_digital": ("QuestionnaireDigital", "Questionnaire — version digitale"),
+    # un seul document Word ; les détails techniques (variables, codes) sont dans le dictionnaire et le formulaire
+    "questionnaire_terrain": ("Questionnaire", "Questionnaire"),
 }
 
 TYPE_LIB = {"select_one": "Choix unique", "select_multiple": "Choix multiple", "text": "Texte libre",
@@ -623,5 +623,4 @@ def _version_terrain(projet, data, cadrage):
 
 
 def construire_docs(projet, data, cadrage):
-    return {"questionnaire_terrain": _version_terrain(projet, data, cadrage),
-            "questionnaire_digital": _version(projet, data, cadrage, "digital")}
+    return {"questionnaire_terrain": _version_terrain(projet, data, cadrage)}
