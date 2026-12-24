@@ -713,11 +713,14 @@ function panneauEtape(cle) {
   let actions = "";
   if (st === "a_generer") actions = `<button class="btn btn-primaire" data-act="generer">${ico("play")} Générer</button>`;
   if (st === "obsolete") actions = `<button class="btn btn-primaire" data-act="generer">${ico("refresh")} Mettre à jour</button>`;
-  if (st === "brouillon") actions = `<button class="btn" data-act="regenerer" title="Repartir de zéro">${ico("refresh")} Régénérer</button><button class="btn btn-succes" data-act="valider">${ico("check")} Valider</button>`;
+  if (st === "brouillon") actions = `<button class="btn btn-succes" data-act="valider">${ico("check")} Valider</button>`;
   // agent de l'étape : « Proposition » ouvre l'onglet de l'agent et le lance
   const ag = AGENT_ETAPE[cle];
   if (ag && agentActif() && (cle === "collecte" ? genere : st === "brouillon"))
     actions = `<button class="btn btn-agent" data-proposer="${ag[1]}" data-onglet-agent="${ag[0]}" title="${esc(ag[2])}">${ico("sparkle")} Proposition</button>` + actions;
+  // repartir de zéro : rarement utile (« Mettre à jour » suit l'amont en gardant les retouches), placé en retrait
+  if (st === "brouillon") actions = `<div class="actions-pile"><div class="actions">${actions}</div>
+    <button class="lien-zero" data-act="regenerer" title="Reconstruire l'étape à partir de l'amont ; les retouches manuelles sont abandonnées">${ico("refresh")} Repartir de zéro</button></div>`;
   if (st === "valide") {
     // étape validée : on peut toujours passer à la suivante (la clôture après le rapport)
     const suiv = ORDRE[ORDRE.indexOf(cle) + 1];
@@ -848,7 +851,7 @@ function tamponValide(btn) {
 async function agir(btn, cle, act) {
   const p = S.projet;
   if (S.sale && !(await confirmer("Modifications non enregistrées", "Vos modifications en cours seront perdues. Continuer ?", "Continuer", "btn-danger"))) return;
-  if (act === "regenerer" && !(await confirmer("Régénérer depuis zéro ?", "Les rédactions manuelles de cette étape seront remplacées par une nouvelle version générée.", "Régénérer"))) return;
+  if (act === "regenerer" && !(await confirmer("Repartir de zéro ?", "L'étape est reconstruite à partir des étapes validées en amont : les retouches manuelles de cette étape sont remplacées. Pour améliorer ce qui existe sans rien perdre, utilisez plutôt « Proposition ».", "Repartir de zéro"))) return;
   if (act === "rouvrir") {
     const aval = ORDRE.slice(ORDRE.indexOf(cle) + 1).filter((c) => p.etapes[c] && ["valide", "brouillon"].includes(p.etapes[c].statut));
     if (!(await confirmer("Rouvrir l'étape ?", `L'étape repasse en brouillon (nouvelle version).${aval.length ? ` Les étapes suivantes déjà produites (${aval.length}) devront être mises à jour : vos rédactions manuelles y seront conservées.` : ""}`, "Rouvrir"))) return;
@@ -1764,7 +1767,7 @@ function editeurSuivi(z) {
 }
 function editeurRapport(z, e) {
   editeurListes(z, "rapport", [["titre", "Titre du rapport", "input"], ["sous_titre", "Sous-titre", "input"]]);
-  z.insertAdjacentHTML("afterbegin", `<div class="bandeau info">${ico("info")}<div>Pour recalculer les indicateurs après un nouvel import de données, utilisez <b>Mettre à jour</b> (ou <b>Régénérer</b> pour réécrire aussi les textes).</div></div>`);
+  z.insertAdjacentHTML("afterbegin", `<div class="bandeau info">${ico("info")}<div>Pour recalculer les indicateurs après un nouvel import de données, utilisez <b>Mettre à jour</b> (ou <b>Repartir de zéro</b> pour réécrire aussi les textes).</div></div>`);
 }
 
 // ------------------------------------------------------------------ collecte
