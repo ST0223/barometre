@@ -1785,7 +1785,7 @@ function ongletImport(z, e) {
           <input class="saisie petite" id="k-nom" placeholder="Nom de la source, ex. Kobo — compte d'Awa">
           <input class="saisie petite" id="k-serveur" value="${esc(kobo0.serveur || "https://kf.kobotoolbox.org")}" placeholder="Serveur">
           <input class="saisie petite" id="k-asset" value="${esc(kobo0.lien || kobo0.asset || "")}" placeholder="Lien du formulaire (ee.kobotoolbox.org/x/…) ou asset UID">
-          <input class="saisie petite" id="k-jeton" type="password" placeholder="${liste.some((x) => x.type === "kobo" && cleSourceConnue(x)) ? "Jeton API (facultatif : celui du compte déjà branché est repris)" : "Jeton API du compte qui possède le formulaire"}">
+          <input class="saisie petite" id="k-jeton" type="password" placeholder="${liste.some((x) => x.type === "kobo" && cleSourceConnue(x)) || (S.params || {}).kobo_jeton_defini ? "Jeton API (facultatif : celui du compte Kobo déjà enregistré est repris)" : "Jeton API du compte qui possède le formulaire"}">
           <label class="bascule" style="font-size:12.5px"><input type="checkbox" id="k-memo" checked> Mémoriser le jeton de cette source sur ce poste</label>
           <small class="aide">Jeton : sur Kobo, menu du compte › <b>Paramètres du compte › Sécurité › Clé API</b>.</small>
           <button class="btn btn-petit" id="k-sync">${ico("plus")} Ajouter et synchroniser</button></div>`;
@@ -1795,7 +1795,7 @@ function ongletImport(z, e) {
             <input class="saisie petite" id="q-env" list="dl-env" style="width:76px" value="${esc(qp0.env || "com")}" title="Centre de données : com, eu, ca…"></div>
           <small class="aide">Le numéro de l'enquête, pas le lien de réponse (…/t/…) : il apparaît dans QuestionPro, dans l'adresse de l'enquête ouverte en édition (<code>surveyID=…</code>).</small>
           <datalist id="dl-env"><option value="com"><option value="eu"><option value="ca"></datalist>
-          <input class="saisie petite" id="q-cle" type="password" placeholder="Clé API du compte qui possède l'enquête">
+          <input class="saisie petite" id="q-cle" type="password" placeholder="${liste.some((x) => x.type === "questionpro" && cleSourceConnue(x)) || (S.params || {}).questionpro_cle_definie ? "Clé API (facultatif : celle du compte QuestionPro déjà enregistrée est reprise)" : "Clé API du compte qui possède l'enquête"}">
           <label class="bascule" style="font-size:12.5px"><input type="checkbox" id="q-memo" checked> Mémoriser la clé de cette source sur ce poste</label>
           <button class="btn btn-petit" id="q-sync">${ico("plus")} Ajouter et synchroniser</button>
           <small class="aide">Enquêteur : partagez le lien avec <code>?custom1=</code> suivi de son identifiant (<code>ENQML01</code>…) pour le suivi par enquêteur.</small></div>`;
