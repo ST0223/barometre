@@ -19,7 +19,7 @@ from threading import Timer
 
 from flask import Flask, abort, jsonify, redirect, request, send_file, send_from_directory, session
 
-from datatym import apurement, budget, deroulement, equipe, importation, llm, moteur, paiement, pretest, rappels, restitution, secteurs, store
+from datatym import agents, apurement, budget, deroulement, equipe, importation, llm, moteur, paiement, pretest, rappels, restitution, secteurs, store
 from datatym.banque import TYPES
 from datatym.config import DONNEES_DIR, EN_LIGNE, PROJETS_DIR, STATIC_DIR, charger_parametres, enregistrer_parametres
 from datatym.etapes import collecte
@@ -311,8 +311,20 @@ def import_analyser():
     except Exception as exc:  # document illisible ou d'un format inattendu
         shutil.rmtree(d, ignore_errors=True)
         return jsonify({"erreur": f"Lecture impossible du document : {exc}"}), 400
+    agent_erreur = None
+    if llm.disponible():
+        # agent de cadrage : il complète et corrige la fiche lue par les règles ; tout reste modifiable à l'écran
+        verrouilles = [k for k in ("zones", "secteur", "cible") if chemin_q and prop["fiche"].get(k)]
+        try:
+            texte_q = agents.texte_document(importation.lire(chemin_q), 30000) if chemin_q and chemin_q.suffix == ".docx" else ""
+            resume = agents.cadrage(prop, agents.texte_document(importation.lire(d / "note.docx")), texte_q, verrouilles)
+            remplis = {k for k, v in resume["champs"].items() if v.get("valeur") not in (None, "")}
+            libs = {"theme": "le thème", "objectif": "l'objectif", "cible": "la cible", "zones": "les pays", "taille": "la taille", "duree": "la durée"}
+            notes = [n for n in notes if not any(n == f"La note ne précise pas {libs[k]} de façon reconnaissable : à compléter." for k in remplis if k in libs)]
+        except agents.AgentIndisponible as exc:
+            agent_erreur = str(exc)
     (d / "proposition.json").write_text(json.dumps(prop, ensure_ascii=False), encoding="utf-8")
-    return jsonify({"id": ident, "proposition": prop, "notes": notes,
+    return jsonify({"id": ident, "proposition": prop, "notes": notes, "agent_erreur": agent_erreur,
                     "fichiers": {"note": note.filename, "questionnaire": quest.filename if avec_q else None}})
 
 
@@ -855,6 +867,41 @@ def actualiser(slug):
     return ok(p)
 
 
+# ------------------------------------------------------------------ agents (propositions à valider par le chargé d'études)
+@app.post("/api/projets/<slug>/agents/<cle>")
+def agent_proposer(slug, cle):
+    """Proposition d'un agent pour l'étude : rien n'est enregistré, l'écran l'affiche et le chargé d'études décide."""
+    p = _projet(slug)
+    try:
+        if cle == "echantillonnage":
+            data = p["etapes"]["echantillonnage"].get("data") or {}
+            if not data.get("params"):
+                return jsonify({"erreur": "Générez d'abord le plan d'échantillonnage."}), 400
+            return jsonify(propre(agents.echantillonnage(p, p["etapes"]["questionnaire"]["data"], data)))
+        if cle == "questionnaire":
+            data = p["etapes"]["questionnaire"].get("data") or {}
+            if not data.get("sections"):
+                return jsonify({"erreur": "Générez d'abord le questionnaire."}), 400
+            return jsonify(agents.questionnaire(p, p["etapes"]["cadrage"].get("data") or {}, data))
+        if cle == "apurement":
+            return jsonify(agents.apurement(p))
+    except agents.AgentIndisponible as exc:
+        return jsonify({"erreur": str(exc)}), 503
+    abort(404)
+
+
+@app.post("/api/projets/<slug>/agents/apurement/appliquer")
+def agent_apurement_appliquer(slug):
+    p = _projet(slug)
+    c = request.get_json(force=True)
+    try:
+        agents.appliquer_apurement(p, c.get("recodages") or [], c.get("regroupements") or [])
+    except ValueError as exc:
+        return jsonify({"erreur": str(exc)}), 400
+    moteur.rafraichir_collecte(p)
+    return ok(p)
+
+
 # ------------------------------------------------------------------ paramètres
 @app.get("/api/parametres")
 def lire_parametres():
@@ -868,6 +915,7 @@ def lire_parametres():
     p["cles_sources_definies"] = sorted(k for k, v in (p.pop("cles_sources", {}) or {}).items() if v)
     p["couts_unitaires"] = budget.couts_reference()
     p["en_ligne"] = EN_LIGNE  # version en ligne : pas d'export PDF (ni Word ni LibreOffice)
+    p["agents"] = agents.LISTE
     return jsonify(p)
 
 

@@ -24,7 +24,7 @@ def disponible():
     return bool(p.get("ia_active") and p.get("anthropic_api_key"))
 
 
-def generer_json(consigne, schema, max_tokens=8000):
+def generer_json(consigne, schema, max_tokens=8000, systeme=None, effort="medium"):
     """Renvoie un dict conforme au schéma, ou None si l'IA est indisponible."""
     if not disponible():
         return None
@@ -35,8 +35,8 @@ def generer_json(consigne, schema, max_tokens=8000):
         reponse = client.messages.create(
             model=p.get("modele") or "claude-opus-5-5",
             max_tokens=max_tokens,
-            system=SYSTEME,
-            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
+            system=systeme or SYSTEME,
+            output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
             messages=[{"role": "user", "content": consigne}],
         )
         if reponse.stop_reason == "refusal":

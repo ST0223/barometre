@@ -1184,6 +1184,7 @@ function editeurQuestions(z, e) {
       ${(d.questions_maintenues || []).length ? `<br><b>Gardées dans le formulaire Kobo</b> malgré leur retrait, car le script s'en sert : ${esc(d.questions_maintenues.join(", "))}.` : ""}</div></div>` : ""}
     ${e.statut !== "valide" ? `<div class="reprise-note"><div><b>${xls ? "Remplacer par un autre formulaire XLSForm" : "Importer un formulaire XLSForm (Kobo)"}</b><span class="aide">Le script conçu dans Kobo devient la source du questionnaire : indicateurs et profils sont repris de ses questions, la note de cadrage est mise à jour.</span></div>
       <label class="btn btn-petit">${ico("upload")} Choisir le fichier<input type="file" id="imp-xlsform" accept=".xlsx,.xls" hidden></label></div>` : ""}
+    ${e.statut !== "valide" ? blocAgent("questionnaire", "Agent du questionnaire", "Relit les questions au regard des indicateurs, des profils et des règles de rédaction ; propose formulations, réponses et consignes.", "Faire relire") : ""}
     ${e.collecte_commencee ? `<div class="bandeau alerte">${ico("lock")}<div><b>La collecte a commencé.</b> Les réponses reçues sont rangées par variable : vous pouvez ajouter des questions en fin de section, mais pas déplacer ni retirer celles qui existent.</div></div>` : ""}
     ${d.alerte_duree ? `<div class="bandeau alerte">${ico("alert")}<div>Le questionnaire dépasse le plafond de 15 minutes pour au moins un profil. Retirez des questions ou rendez-les facultatives.</div></div>` : ""}
     ${(() => {
@@ -1407,6 +1408,7 @@ function editeurQuestions(z, e) {
       toast("Problème marqué comme corrigé.", "succes");
     } catch (err) { toast(err.message, "erreur"); }
   }));
+  lierAgent(z, "questionnaire", rendreAgentQuestionnaire(z, e));
   piedEnregistrer(z, "questionnaire", () => {
     const corps = { sections: W.sections };
     if (W.consentModifie) corps.consentement = W.consentement;
@@ -1432,6 +1434,7 @@ function editeurEchantillonnage(z, e) {
   const q = Object.fromEntries(d.quotas.map(([z_, c, v]) => [`${z_}|${c}`, v]));
   z.className = "carte-corps";
   z.innerHTML = `
+    ${e.statut !== "valide" ? blocAgent("echantillonnage", "Agent d'échantillonnage", "Propose les poids des pays et des profils, le rendement et les réserves selon les règles du sondage par quotas.", "Proposer un plan") : ""}
     <div class="kpis-tb" style="grid-template-columns:repeat(4,1fr)">
       ${[["Questionnaires", S.projet.fiche.taille], ["Enquêteurs", d.nb_enqueteurs], ["Jours de collecte", d.jours.length], ["Par jour (total)", nf(S.projet.fiche.taille / d.jours.length, 0)]]
         .map(([t, v]) => `<div class="carte kpi"><div class="t">${t}</div><div class="v">${v}</div></div>`).join("")}
@@ -1508,6 +1511,7 @@ function editeurEchantillonnage(z, e) {
     editeurEchantillonnage(z, e);
     if (b.dataset.cuAjout !== undefined) [...z.querySelectorAll("[data-cu-lib]")].pop()?.focus();
   };
+  lierAgent(z, "echantillonnage", rendreAgentEchantillonnage(z, e));
   piedEnregistrer(z, "echantillonnage", () => ({ params: P }), "Recalculer et mettre à jour les documents");
 }
 
@@ -2224,6 +2228,7 @@ async function ongletApurement(z, e) {
     <div class="bandeau info">${ico("info")}<div>Les corrections ne modifient jamais les réponses reçues : elles sont rejouées à chaque lecture et tracées dans un journal.
       Une fois l'apurement terminé, <b>figez la base finale</b> : le rapport et la restitution s'appuient sur elle, même si de nouvelles réponses arrivent ensuite.</div></div>
     ${fig && sy.nouvelles ? `<div class="bandeau alerte">${ico("alert")}<div><b>${sy.nouvelles} nouvelle(s) réponse(s)</b> reçue(s) depuis le gel du ${heureFr(fig.date)} : elles ne figurent pas dans la base finale. Mettez la base figée à jour si elles doivent compter.</div></div>` : ""}
+    ${fig ? "" : blocAgent("apurement", "Agent d'apurement", "Propose le recodage des « Autre (préciser) » et le regroupement des noms d'un même collecteur ; vous cochez ce que vous appliquez.", "Proposer")}
     <div class="kpis-tb" style="grid-template-columns:repeat(4,1fr)">
       ${[["Corrections", sy.corrections, "valeurs modifiées"], ["Réponses écartées", sy.exclusions, "doublons, incohérences"],
          ["« Autre » recodés", sy.recodages, aTraiter ? `${aTraiter} ${aTraiter > 1 ? "textes" : "texte"} à traiter` : totalAutres ? "tous traités" : "aucun texte saisi"],
@@ -2308,6 +2313,7 @@ async function ongletApurement(z, e) {
     await action("corriger", { id: $("#apu-id").value.trim(), var: ex ? "_exclure" : $("#apu-var").value, valeur, motif: $("#apu-motif").value },
       ex ? "Réponse écartée : le tableau de bord est recalculé." : "Correction enregistrée au journal.");
   });
+  lierAgent(z, "apurement", rendreAgentApurement(majProjet));
   z.querySelectorAll("[data-recode]").forEach((s) => (s.onchange = () => action("recoder", { var: s.dataset.recode, cle: s.dataset.cle, code: s.value }, "Recodage enregistré.")));
   z.querySelectorAll("[data-regr]").forEach((s) => (s.onchange = () => action("regrouper", { nom: s.dataset.regr, vers: s.value },
     s.value ? `« ${s.dataset.regr} » regroupé sous « ${s.value} ».` : "Regroupement annulé.")));
@@ -2503,6 +2509,7 @@ function vueParametres(app) {
           </div>
           <div class="actions" style="margin-top:12px"><button class="btn btn-petit" id="p-test">${ico("sparkle")} Tester la connexion</button><span id="p-res" class="aide" style="align-self:center"></span></div>
         </div></div>
+      ${IA_VISIBLE ? carteAgents(P) : ""}
       <div class="carte"><div class="carte-titre"><h3>Textes Datatym</h3></div><div class="carte-corps">
         <div class="champ" style="margin-bottom:14px"><label>Présentation de Datatym (annonces de recrutement, formation)</label><textarea class="saisie" id="p-pres" rows="5">${esc(P.presentation_datatym)}</textarea></div>
         <div class="champ" style="margin-bottom:14px"><label>Auteur des fichiers <span class="ex">métadonnées Word, Excel et PowerPoint (Fichier › Informations) ; les pages de garde restent signées DATATYM</span></label><input class="saisie" id="p-auteur" value="${esc(P.auteur_fichiers || "DATATYM")}"></div>

@@ -58,6 +58,19 @@ function verifImport(r) {
   p.indicateurs.forEach((i) => (blocs[i.bloc || "Résultats"] = blocs[i.bloc || "Résultats"] || []).push(i));
   const origine = { questionnaire: "repris du questionnaire, une question par indicateur", note: "repris du tableau de la note", questions_note: "repris des questions écrites dans la note, une question par indicateur", aucune: "aucun : ceux de la banque Datatym seront proposés" }[p.origine_indicateurs];
   const nbCond = p.indicateurs.filter((i) => i.condition).length;
+  const ag = p.agent;
+  const NOMS = { theme: "Thème", objectif: "Objectif", cible: "Cible", zones: "Pays", secteur: "Secteurs", taille: "Taille", duree: "Durée (jours)", commanditaire: "Commanditaire", date_debut: "Début de la collecte" };
+  const champsAg = ag ? Object.entries(ag.champs) : [];
+  const carteAgent = ag ? `
+    <div class="carte agent-bloc" style="margin-bottom:16px"><div class="carte-titre"><h3>${ico("sparkle")} Agent de cadrage</h3><span class="aide">${champsAg.filter(([, c]) => !c.confirme).length} champ(s) rempli(s) ou corrigé(s)</span></div>
+      <div class="carte-corps">
+        ${champsAg.length ? `<div class="grille-tab"><table><thead><tr><th style="width:150px">Champ</th><th>Valeur retenue</th><th style="width:120px">Origine</th><th>Justification</th></tr></thead><tbody>
+          ${champsAg.map(([k, c]) => `<tr><td><b>${esc(NOMS[k] || k)}</b></td><td>${esc(String(c.valeur))}${c.avant && !c.confirme ? `<div class="aide" style="font-size:11.5px">lu par les règles : ${esc(String(c.avant))}</div>` : ""}</td>
+            <td>${c.confirme ? '<span class="tag">confirmé</span>' : c.origine === "note" ? '<span class="tag">lu dans la note</span>' : '<span class="tag manuel">proposé</span>'}</td><td class="aide" style="font-size:12px">${esc(c.justification)}</td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="aide">L'agent confirme la lecture de la note.</p>`}
+        ${ag.remarques.length ? `<div class="agent-liste"><b>Points d'attention</b><ul>${ag.remarques.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+        <p class="aide" style="margin-bottom:0">Les valeurs sont reportées dans la fiche ci-dessous, où tout reste modifiable.</p>
+      </div></div>` : r.agent_erreur ? `<div class="bandeau alerte" style="margin-bottom:16px">${ico("alert")}<div>${esc(r.agent_erreur)} La fiche est remplie par la lecture automatique.</div></div>` : "";
   z.innerHTML = `
     <div class="carte" style="margin-bottom:16px"><div class="carte-titre"><h3>${ico("check")} Ce qui a été compris</h3>
       <span class="aide">${esc(r.fichiers.note)}${r.fichiers.questionnaire ? ` + ${esc(r.fichiers.questionnaire)}` : ""}</span></div>
@@ -72,6 +85,7 @@ function verifImport(r) {
           ${Object.entries(blocs).map(([b, l]) => `<h4>${esc(b)} <span class="aide">${l.length}</span></h4><ul>${l.map((i) => `<li>${esc(i.libelle)}${i.condition ? ' <span class="tag">conditionnelle</span>' : ""}${i.exclut ? ' <span class="tag">exclusion</span>' : ""}</li>`).join("")}</ul>`).join("")}
         </details>` : ""}
       </div></div>
+    ${carteAgent}
     <div class="carte"><div class="carte-titre"><h3>${ico("edit")} Fiche de l'étude</h3><span class="aide">pré-remplie à partir des documents, modifiable</span></div>
       <div class="carte-corps">
         ${formFiche(p.fiche)}
@@ -80,6 +94,11 @@ function verifImport(r) {
           <button class="btn btn-primaire" id="imp-creer">${ico("play")} Créer l'étude</button></div>
       </div></div>`;
   A.reveler(z);
+  // champs remplis par l'agent : repérés dans la fiche
+  champsAg.filter(([, c]) => !c.confirme).forEach(([k, c]) => {
+    const l = z.querySelector(`label[for="f-${k}"]`);
+    if (l) l.insertAdjacentHTML("beforeend", ` <span class="tag ${c.origine === "note" ? "ia" : "manuel"}" title="${esc(c.justification)}">${c.origine === "note" ? "lu par l'agent" : "proposé par l'agent"}</span>`);
+  });
   $("#imp-retour").onclick = depotImport;
   $("#imp-creer").onclick = (ev) => occupe(ev.currentTarget, async () => {
     const valider = $("#imp-valider").checked;

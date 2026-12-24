@@ -166,6 +166,24 @@ Le bouton ✨ en bas à droite ouvre l'**Assistant BAROMAKER** sur toutes les pa
 connaît l'écran ouvert (fiche, étapes et questionnaire de l'étude) et propose des suggestions adaptées à la page ;
 sans clé, il répond qu'il n'est pas branché et l'en-tête du panneau affiche « Non branché » avec un lien vers Paramètres. Claude propose des indicateurs et des textes adaptés au thème, et rédige les messages clés du rapport.
 
+## Agents
+
+Quatre agents adaptent les fichiers et les paramètres aux concepts de l'étude, selon les règles du sondage par quotas
+(non probabiliste) : norme ISO 20252, code ICC/ESOMAR, recommandations AAPOR et ESOMAR/WAPOR. Ils utilisent la clé
+Anthropic des Paramètres, où ils sont présentés (carte « Agents »). Chaque agent propose ; la plateforme vérifie sa
+proposition (champs connus, mêmes codes de réponses, modalités et collecteurs existants) ; le chargé d'études choisit
+ce qu'il reprend, et tout reste modifiable.
+
+| Agent | Où | Ce qu'il fait |
+|---|---|---|
+| Cadrage | Lancer une étude › Importer une note de cadrage | Remplit la fiche (thème, objectif, cible, pays, secteurs, taille, durée, commanditaire) en distinguant ce qu'il a **lu dans la note** de ce qu'il **propose**, complète contexte et objectifs, signale les points d'attention. Les champs repris d'un questionnaire joint ne sont pas remplacés. |
+| Échantillonnage | Échantillonnage › Paramètres › « Proposer un plan » | Propose les poids des pays et des profils, le rendement et les réserves (au moins 30 répondants par niveau de lecture, redressement des résultats d'ensemble) ; montre les quotas, les enquêteurs et le budget avant et après. Les paramètres repris s'enregistrent comme une saisie. |
+| Questionnaire | Questionnaire › Questions › « Faire relire » | Propose question par question une formulation plus neutre et plus claire, des libellés de réponses équilibrés et des consignes, avec le motif ; codes et variables inchangés. On coche les questions à reprendre, puis on enregistre. |
+| Apurement | Collecte › Apurement › « Proposer » | Propose le recodage des « Autre (préciser) » quand le sens est sans ambiguïté et le regroupement des écritures d'un même collecteur ; les propositions cochées sont appliquées, inscrites au journal et annulables. |
+
+Sans clé, les boutons des agents n'apparaissent pas et la plateforme fonctionne avec ses règles. Le cahier des charges
+des agents est dans [docs/agents.md](docs/agents.md).
+
 ## Organisation du code
 
 ```
@@ -190,6 +208,7 @@ datatym/
   xlsform_source.py    lecture d'un XLSForm Kobo fourni (questions, listes, clés, indicateurs) et rendu fidèle avec les modifications
   formation.py         PowerPoint de formation des enquêteurs
   llm.py               appel à Claude (facultatif)
+  agents.py            agents de cadrage, d'échantillonnage, du questionnaire et d'apurement (propositions vérifiées)
   etapes/              une logique par livrable (cadrage … rapport)
 static/                interface sans dépendance
   app.css, pages.css   styles communs et identité de chaque page
