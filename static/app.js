@@ -1454,9 +1454,10 @@ function editeurEchantillonnage(z, e) {
         <span class="aide" style="font-size:12px">${(d.reserves || []).length || Object.values(d.reserve || {}).reduce((a, b) => a + b, 0)} réserve(s), formées avec l'équipe, payées seulement si elles remplacent un abandon</span></div>
     </div>
     ${blocEquipe(d, P)}
-    <div class="grille-2" style="margin-bottom:18px">
+    <div class="${(d.secteurs || []).length ? "grille-3" : "grille-2"}" style="margin-bottom:18px">
       <div><div class="lib" style="margin-bottom:6px">Poids des zones</div>${Object.entries(P.poids_zones).map(([k, v]) => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span style="flex:1">${esc(k)}</span><input class="saisie petite" style="width:90px" type="number" min="0" step="0.5" data-pz="${esc(k)}" value="${v}"></div>`).join("")}</div>
       <div><div class="lib" style="margin-bottom:6px">Poids des profils</div>${Object.entries(P.poids_profils).map(([k, v]) => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span style="flex:1">${esc(libP[k] || k)}</span><input class="saisie petite" style="width:90px" type="number" min="0" step="0.5" data-pp="${esc(k)}" value="${v}"></div>`).join("")}</div>
+      ${(d.secteurs || []).length ? `<div><div class="lib" style="margin-bottom:6px">Poids des secteurs <span class="ex">objectifs de suivi, sans quota par enquêteur</span></div>${d.secteurs.map((s_) => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span style="flex:1">${esc(s_.libelle)} <span class="aide" style="font-size:11.5px">${(d.tot_secteur || {})[s_.code] ?? ""}</span></span><input class="saisie petite" style="width:90px" type="number" min="0" step="0.5" data-ps="${esc(s_.code)}" value="${(P.poids_secteurs || {})[s_.code] ?? 1}"></div>`).join("")}</div>` : ""}
     </div>
     <div class="lib" style="margin-bottom:6px">Quotas calculés</div>
     <div class="grille-tab" style="margin-bottom:18px"><table><thead><tr><th>Zone</th>${d.profils.map((p) => `<th>${esc(p.libelle)}</th>`).join("")}<th>Total</th><th>Enquêteurs</th></tr></thead><tbody>
@@ -1472,6 +1473,7 @@ function editeurEchantillonnage(z, e) {
     } else if (t.dataset.hypOpt) P.hypotheses = { ...P.hypotheses, [t.dataset.hypOpt]: t.value };
     else if (t.dataset.pz) P.poids_zones[t.dataset.pz] = Number(t.value);
     else if (t.dataset.pp) P.poids_profils[t.dataset.pp] = Number(t.value);
+    else if (t.dataset.ps) P.poids_secteurs = { ...(P.poids_secteurs || {}), [t.dataset.ps]: Number(t.value) };
     else if (t.dataset.cu !== undefined) P.couts[+t.dataset.cu].valeur = Number(t.value);
     else if (t.dataset.cuLib !== undefined) P.couts[+t.dataset.cuLib].libelle = t.value;
     else if (t.dataset.cuActif !== undefined && ev.type === "change") {

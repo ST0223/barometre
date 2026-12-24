@@ -114,6 +114,36 @@ def profils_depuis_cible(cible):
     return profils
 
 
+# profils désignés par une fonction dans une organisation (DG, responsable RH, vendeur…)
+_FONCTION_RE = re.compile(r"\b(directeur|directrice|directeurs|directrices|dg|dga|daf|drh|dsi|dag|pdg|ceo|cfo|g[ée]rants?|responsables?|chefs?|"
+                          r"managers?|cadres?|dirigeants?|employ[ée]s?|salari[ée]s?|agents?|techniciens?|comptables?|vendeu(?:r|rs|se|ses)|"
+                          r"commerciaux|commercial|pr[ée]sidents?|associ[ée]s?|secr[ée]taires?|assistants?|ing[ée]nieurs?|recruteurs?|charg[ée]s?)\b", re.I)
+# profils qui répondent au nom d'une activité ou d'une structure (commerçant, artisan, exploitant…)
+_ACTIVITE_RE = re.compile(r"\b(commer[çc]ant|artisan|entrepreneur|patron|propri[ée]taire|exploitant|producteur|promoteur|entreprise|pme|"
+                          r"structure|organisation|[ée]tablissement|boutique)", re.I)
+
+
+def profils_fonctions(libelles):
+    """Vrai si chaque profil est une fonction : la question devient « Quelle fonction occupez-vous ? »."""
+    libelles = [l for l in libelles if l]
+    return bool(libelles) and all(_FONCTION_RE.search(l) for l in libelles)
+
+
+def public_organisations(fiche, libelles):
+    """Vrai si l'on interroge des organisations (entreprises, structures, activités) plutôt que des personnes pour
+    elles-mêmes (usagers, ménages, jeunes diplômés…) : les questions parlent alors de « votre structure »."""
+    libelles = [l for l in libelles if l]
+    if str(fiche.get("secteur") or "").strip():
+        return True
+    return bool(libelles) and all(_FONCTION_RE.search(l) or _ACTIVITE_RE.search(l) for l in libelles)
+
+
+def libelle_hors_cible(q_profil):
+    """Libellé de la réponse hors cible de la question de profil (« Autre fonction » ou « Autre profil »)."""
+    m = next((m for m in (q_profil or {}).get("modalites") or [] if m.get("code") == "autre_hors"), None)
+    return m["label"] if m else "Autre fonction"
+
+
 OUTILS_COLLECTE = {"kobo": "KoboToolbox", "questionpro": "QuestionPro"}
 
 
@@ -250,10 +280,11 @@ def texte_question(ind, mode="terrain"):
     vous = "votre" if mode == "digital" else "votre"
     if t == "jugement":
         return f"Comment jugez-vous actuellement {objet} ?"
+    pluriel = bool(re.match(r"(les|vos|des|ses|leurs)\s", objet))
     if t == "evolution":
-        return f"Au cours des 6 derniers mois, comment a évolué {objet} ?"
+        return f"Au cours des 6 derniers mois, comment {'ont' if pluriel else 'a'} évolué {objet} ?"
     if t == "perspective":
-        return f"Au cours des 6 prochains mois, comment pensez-vous que {objet} va évoluer ?"
+        return f"Au cours des 6 prochains mois, comment pensez-vous que {objet} {'vont' if pluriel else 'va'} évoluer ?"
     if t == "satisfaction":
         return f"Quel est {vous} niveau de satisfaction concernant {objet} ?"
     if t == "intention":

@@ -768,6 +768,11 @@ def simuler(projet, quest, ech, taux=1.0, graine=7):
                             l[var] = m["code"]
                         elif q["id"] == "id_zone":
                             l[var] = code_de_zone(quest, m["zone"])
+                        elif q["id"] == "id_secteur" and ech.get("quotas_secteur"):
+                            # secteur tiré selon les objectifs du plan dans le pays de l'enquêteur
+                            obj = [(c, v) for z_, c, v in ech["quotas_secteur"] if z_ == m["zone"] and v > 0]
+                            if obj:
+                                l[var] = rnd.choices([c for c, _ in obj], [v for _, v in obj])[0]
                         elif q["id"] == "id_profil":
                             l[var] = code_prof
                         elif q.get("profils") and code_prof not in q["profils"]:
@@ -932,11 +937,13 @@ def tableau_de_bord(projet, quest, ech):
                  "realise": int((v.get(v_zone, pd.Series(dtype=str)) == code_de_zone(quest, z)).sum()) if v_zone in v else 0} for z in ech["zones"]]
     par_profil = [{"profil": lib[c], "code": c, "objectif": sum(q["objectif"] for q in quotas if q["code"] == c),
                    "realise": sum(q["realise"] for q in quotas if q["code"] == c)} for c in lib]
-    # secteurs : pas de quota par secteur dans le plan, objectif réparti à parts égales
+    # secteurs : objectifs du plan d'échantillonnage ; plan d'avant ces objectifs, parts égales
     q_sect = next((x for x in quest["questions_plates"] if x["id"] == "id_secteur"), None)
     par_secteur = []
+    plan_sect = {(z, c): v for z, c, v in ech.get("quotas_secteur") or []}
     if q_sect:
-        objectifs = objectifs_egaux(projet["fiche"]["taille"], q_sect["modalites"])
+        objectifs = ([ech["tot_secteur"].get(m["code"], 0) for m in q_sect["modalites"]] if plan_sect
+                     else objectifs_egaux(projet["fiche"]["taille"], q_sect["modalites"]))
         for m, obj in zip(q_sect["modalites"], objectifs):
             par_secteur.append({"secteur": m["label"], "code": m["code"], "objectif": obj,
                                 "realise": int((v.get(q_sect["var"], pd.Series(dtype=str)) == m["code"]).sum())})
@@ -949,7 +956,9 @@ def tableau_de_bord(projet, quest, ech):
     croisement = []
     if q_sect and v_zone:
         for z in ech["zones"]:
-            for m, obj in zip(q_sect["modalites"], objectifs_egaux(ech["tot_zone"][z], q_sect["modalites"])):
+            objs = ([plan_sect.get((z, m["code"]), 0) for m in q_sect["modalites"]] if plan_sect
+                    else objectifs_egaux(ech["tot_zone"][z], q_sect["modalites"]))
+            for m, obj in zip(q_sect["modalites"], objs):
                 r = int(((v.get(v_zone, "") == code_de_zone(quest, z)) & (v.get(q_sect["var"], "") == m["code"])).sum()) if q_sect["var"] in v and v_zone in v else 0
                 croisement.append({"zone": z, "secteur": m["label"], "code": m["code"], "objectif": obj, "realise": r,
                                    "taux": round(100 * r / obj, 1) if obj else 0})

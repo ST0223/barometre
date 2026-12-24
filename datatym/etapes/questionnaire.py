@@ -2,7 +2,7 @@
 import math
 import re
 
-from ..banque import (NSP_CODE, code_zone, noms_outils, decouper, du_barometre, modalites, profils_concernes, profils_depuis_cible, slug, sont_des_pays, texte_question)
+from ..banque import (NSP_CODE, code_zone, libelle_hors_cible, noms_outils, profils_fonctions, public_organisations, decouper, du_barometre, modalites, profils_concernes, profils_depuis_cible, slug, sont_des_pays, texte_question)
 from ..charte import p, section, tableau, liste
 from ..outils import aujourdhui
 from ..secteurs import contient_informel, decouper_secteurs
@@ -39,10 +39,18 @@ CONSIGNE_ENQUETEUR = ("Rempli par l'enquêteur, ne pas lire. Liste des enquêteu
 
 
 def questions_identification(fiche, profils, secteurs, domaine):
+    libs = [pr["libelle"] for pr in profils]
+    orga = public_organisations(fiche, libs)
+    pays = sont_des_pays(fiche["zones"])
+    if orga:
+        objet = "votre activité" if contient_informel(secteurs) else "votre structure"
+        texte_zone = f"Dans quel pays se situe {objet} ?" if pays else f"Dans quelle zone se situe {objet} ?"
+    else:
+        texte_zone = "Dans quel pays résidez-vous ?" if pays else "Dans quelle zone résidez-vous ?"
     qs = [
         _q("id_enqueteur", "Enquêteur Datatym", "select_one", [dict(AUTRE_ENQUETEUR)],
            fixe=True, terrain_seul=True, consigne=CONSIGNE_ENQUETEUR),
-        _q("id_zone", "Dans quel pays se situe votre structure ?" if sont_des_pays(fiche["zones"]) else "Dans quelle zone se situe votre structure ?",
+        _q("id_zone", texte_zone,
            "select_one", [{"code": code_zone(z), "label": z} for z in decouper(fiche["zones"])], fixe=True,
            consigne="Ne pas lire : cocher le pays d'enquête." if sont_des_pays(fiche["zones"]) else "Ne pas lire : cocher la zone d'enquête."),
     ]
@@ -55,14 +63,19 @@ def questions_identification(fiche, profils, secteurs, domaine):
             codes[base] = codes.get(base, 0) + 1
             mods.append({"code": base if codes[base] == 1 else f"{base[:16]}_{codes[base]}", "label": s})
         qs.append(_q("id_secteur", texte, "select_one", mods, fixe=True))
-    qs.append(_q("id_profil", "Quelle fonction occupez-vous ?", "select_one",
-                 [{"code": pr["code"], "label": pr["libelle"]} for pr in profils] + [{"code": "autre_hors", "label": "Autre fonction"}],
-                 fixe=True))
+    # profils qui sont des fonctions : « Quelle fonction… » ; sinon (usagers, jeunes diplômés…), le profil qui correspond
+    fonctions = profils_fonctions(libs)
+    qs.append(_q("id_profil", "Quelle fonction occupez-vous ?" if fonctions else "Parmi les profils suivants, lequel vous correspond le mieux ?",
+                 "select_one", [{"code": pr["code"], "label": pr["libelle"]} for pr in profils]
+                 + [{"code": "autre_hors", "label": "Autre fonction" if fonctions else "Autre profil"}], fixe=True))
     # pas de question d'ancienneté : aucun indicateur ni aucune lecture du rapport ne s'en sert
-    if domaine == "Climat des affaires":
-        qs.append(_q("id_effectif", "Combien de personnes travaillent dans votre structure ?", "select_one", [
-            {"code": "1", "label": "Moins de 10"}, {"code": "2", "label": "10 à 49"},
-            {"code": "3", "label": "50 à 249"}, {"code": "4", "label": "250 et plus"}], fixe=True))
+    if domaine == "Climat des affaires" and orga:
+        tranches = ([{"code": "1", "label": "Vous seul"}, {"code": "2", "label": "2 à 5"}, {"code": "3", "label": "6 à 10"},
+                     {"code": "4", "label": "Plus de 10"}] if contient_informel(secteurs) else
+                    [{"code": "1", "label": "Moins de 10"}, {"code": "2", "label": "10 à 49"},
+                     {"code": "3", "label": "50 à 249"}, {"code": "4", "label": "250 et plus"}])
+        qs.append(_q("id_effectif", "Combien de personnes travaillent dans votre structure ?" if not contient_informel(secteurs)
+                     else "Combien de personnes travaillent dans votre activité, vous compris ?", "select_one", tranches, fixe=True))
     return qs
 
 
@@ -132,7 +145,18 @@ def construire_questions(projet, cadrage, precedentes=None, structure=None):
     for q in questions_identification(fiche, profils, secteurs, cadrage.get("domaine", "")):
         sections[0]["ids"].append(garder(q))
     # indicateurs de profil (taille, statut, chiffre d'affaires…) : posés avec l'identification, avant le filtre d'éligibilité
-    sections[0]["ids"] += [garder(question_indicateur(i, profils)) for i in inds if i.get("identification")]
+    informel = contient_informel(secteurs)
+
+    def q_ind(i):
+        q = question_indicateur(i, profils)
+        if informel and not i.get("question"):  # petits métiers : « votre activité » plutôt que « votre entreprise »
+            t = q["texte"]
+            for a, b in (("le niveau d'activité de votre entreprise", "votre niveau d'activité"), ("l'activité de votre entreprise", "votre activité"),
+                         ("de votre entreprise", "de votre activité"), ("votre entreprise", "votre activité")):
+                t = t.replace(a, b)
+            q["texte"] = t
+        return q
+    sections[0]["ids"] += [garder(q_ind(i)) for i in inds if i.get("identification")]
     inds = [i for i in inds if not i.get("identification")]
     blocs = []
     # une section peut ne contenir que des questions ajoutées à la main
@@ -140,7 +164,7 @@ def construire_questions(projet, cadrage, precedentes=None, structure=None):
         if b and b not in blocs:
             blocs.append(b)
     for bloc in blocs:
-        qs = [garder(question_indicateur(i, profils)) for i in inds if i["bloc"] == bloc]
+        qs = [garder(q_ind(i)) for i in inds if i["bloc"] == bloc]
         qs += [a for a in anciennes.values() if a.get("ajoutee") and a.get("bloc") == bloc]
         sections.append({"lettre": "", "titre": bloc, "ids": qs})
     sections.append({"lettre": "", "titre": "Clôture", "ids": [
@@ -149,8 +173,9 @@ def construire_questions(projet, cadrage, precedentes=None, structure=None):
                   "Acceptez-vous d'être recontacté brièvement à ce sujet ?", "select_one",
                   [{"code": "oui", "label": "Oui"}, {"code": "non", "label": "Non"}], fixe=True,
                   consigne="Lire la question. Le rappel dure moins de deux minutes.")),
-        garder(_q("cl_entreprise", "Quel est le nom de votre entreprise ou de votre structure ?", "text", fixe=True,
-                  condition_sur=("cl_rappel", "oui"), consigne="Utilisé uniquement pour le rappel de contrôle, jamais publié.")),
+        *([garder(_q("cl_entreprise", "Quel est le nom de votre entreprise ou de votre structure ?", "text", fixe=True,
+                     condition_sur=("cl_rappel", "oui"), consigne="Utilisé uniquement pour le rappel de contrôle, jamais publié."))]
+          if public_organisations(fiche, [pr["libelle"] for pr in profils]) else []),
         garder(_q("cl_telephone", "À quel numéro de téléphone pouvons-nous vous joindre pour ce rappel ?", "text", fixe=True,
                   condition_sur=("cl_rappel", "oui"), consigne="Noter le numéro avec l'indicatif du pays (+221…).")),
         # une seule question pour la restitution : l'adresse laissée vaut accord pour recevoir les résultats
@@ -500,7 +525,7 @@ def _version(projet, data, cadrage, mode):
         ], largeurs=largeurs, taille=8.5)], source="auto"),
     ]
     for k, sec in enumerate(data["sections"]):
-        cond_sec = "Si Consentement = Oui" + (f" et {q_profil['num']} ≠ Autre fonction" if k and q_profil else "")
+        cond_sec = "Si Consentement = Oui" + (f" et {q_profil['num']} ≠ {libelle_hors_cible(q_profil)}" if k and q_profil else "")
         lignes = []
         for q in sec["ids"]:
             lignes.append(ligne(q["num"], q["var"], q["texte"], _mods_txt(q), TYPE_LIB.get(q["type"], q["type"]),
@@ -509,8 +534,9 @@ def _version(projet, data, cadrage, mode):
                 lignes.append(ligne(f"{q['num']} (préciser)", f"{q['var']}_autre", "Préciser Autre", "", "Texte libre",
                                     f"Si Autre coché en {q['num']}", "Obligatoire", "Noter les mots du répondant"))
             if q["id"] == "id_profil":
-                lignes.append(ligne("", "hors_cible", "Ce baromètre ne concerne pas votre fonction. Merci de votre attention.", "",
-                                    "Message affiché", f"Si {q['num']} = Autre fonction", "", "Remercier et arrêter l'entretien"))
+                hors = libelle_hors_cible(q)
+                lignes.append(ligne("", "hors_cible", f"Ce baromètre ne concerne pas votre {'fonction' if hors == 'Autre fonction' else 'profil'}. Merci de votre attention.", "",
+                                    "Message affiché", f"Si {q['num']} = {hors}", "", "Remercier et arrêter l'entretien"))
         if k == len(data["sections"]) - 1:
             lignes.append(ligne("", "merci", "Merci pour votre participation.", "", "Message affiché", "", ""))
         sections.append(section(f"sec_{sec['lettre']}", f"Section {sec['lettre']} : {sec['titre']}", [
@@ -572,7 +598,7 @@ def consignes_terrain(data):
             parent = par_id[q["condition_sur"][0]]
             lignes.append(f"Poser seulement si {parent['var']} est « {libelle(parent, q['condition_sur'][1])} ».")
         if q["id"] == "id_profil":
-            lignes.append("Si « Autre fonction » : remercier et terminer.")
+            lignes.append(f"Si « {libelle_hors_cible(q)} » : remercier et terminer.")
         lignes += declenche.get(q["id"], [])
         if q["type"] == "text":
             lignes.append("Noter la réponse mot pour mot.")

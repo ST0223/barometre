@@ -39,8 +39,12 @@ def decouper_secteurs(texte):
     return [m.strip() for m in re.split(r"\s*[,;\n]\s*", str(texte or "")) if m and m.strip()]
 
 
+# secteurs saisis librement qui relèvent de l'informel (« Commerce informel », « Restauration de rue »…)
+_INFORMEL_RE = re.compile(r"informel|ambulant|de rue|maquis|artisan|petits? m[ée]tiers?|vente au bord", re.I)
+
+
 def contient_informel(secteurs):
-    return any(slug(s) in _INFORMELS for s in secteurs)
+    return any(slug(s) in _INFORMELS or _INFORMEL_RE.search(str(s)) for s in secteurs)
 
 
 def regroupement(modalites):

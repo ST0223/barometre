@@ -40,6 +40,8 @@ function rendreAgentEchantillonnage(z, e) {
         <div class="grille-tab"><table><thead><tr><th>Profil</th><th>Poids</th><th>Quota</th></tr></thead><tbody>
           ${a.par_profil.map((x) => `<tr><td>${esc(x.profil)}</td><td>${ecart(S.travail.params.poids_profils[x.code], r.params.poids_profils[x.code])}</td><td>${ecart(x.avant, x.apres)}</td></tr>`).join("")}</tbody></table></div>
       </div>
+      ${(a.par_secteur || []).length ? `<div class="grille-tab" style="margin:0 0 10px"><table><thead><tr><th>Secteur</th><th>Poids</th><th>Objectif de suivi</th></tr></thead><tbody>
+        ${a.par_secteur.map((x) => `<tr><td>${esc(x.secteur)}</td><td>${ecart((S.travail.params.poids_secteurs || {})[x.code] ?? 1, r.params.poids_secteurs[x.code])}</td><td>${ecart(x.avant, x.apres)}</td></tr>`).join("")}</tbody></table></div>` : ""}
       <p class="aide" style="margin:0 0 10px">Rendement : ${ecart(a.rendement[0], a.rendement[1])} questionnaires par enquêteur et par jour · réserves : ${ecart(a.part_reserve[0] + " %", a.part_reserve[1] + " %")}
         · enquêteurs : ${ecart(a.enqueteurs[0], a.enqueteurs[1])} · budget : ${ecart(nf(a.budget[0]) + " FCFA", nf(a.budget[1]) + " FCFA")}</p>
       ${a.petites_cellules.length ? `<p class="aide" style="margin:0 0 10px">Cellules pays × profil sous 30 répondants (à lire comme des tendances) : ${esc(a.petites_cellules.join(" ; "))}.</p>` : ""}
@@ -48,7 +50,7 @@ function rendreAgentEchantillonnage(z, e) {
     c.querySelector("[data-agent-fermer]").onclick = () => (c.innerHTML = "");
     c.querySelector("[data-agent-appliquer]").onclick = () => {
       const P = S.travail.params;
-      ["poids_zones", "poids_profils", "rendement", "part_reserve"].forEach((k) => (P[k] = clone(r.params[k])));
+      ["poids_zones", "poids_profils", "poids_secteurs", "rendement", "part_reserve"].forEach((k) => { if (r.params[k] !== undefined) P[k] = clone(r.params[k]); });
       S.sale = true;
       editeurEchantillonnage(z, e);
       toast("Paramètres de l'agent repris : vérifiez-les, puis enregistrez pour recalculer les quotas et les documents.", "succes");

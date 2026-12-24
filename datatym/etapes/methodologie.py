@@ -110,7 +110,7 @@ def construire_docs(projet, data, cadrage, quest, ech):
           f"somme est exactement égale à la taille de l'échantillon ({nombre(n, 0)}). Ces poids servent à répartir la collecte ; "
           "ils ne sont pas appliqués aux résultats."),
         tableau(["Élément", "Valeur"], [
-            ["Enquêteurs", f"{ech['nb_enqueteurs']} titulaires" + (f" et {n_res} réserves" if n_res else "")],
+            ["Enquêteurs", f"{ech['nb_enqueteurs']} titulaires" + (f" et {n_res} réserve{'s' if n_res > 1 else ''}" if n_res else "")],
             ["Productivité retenue", f"{ech['params']['rendement']} questionnaires par enquêteur et par jour"],
             ["Taux de réalisation attendu", f"{round(float(ech['params'].get('marge', 0.9)) * 100)} % (marge pour les refus et rendez-vous manqués)"],
         ], "Paramètres du plan de collecte", [1.3, 2.5]),
@@ -138,7 +138,7 @@ def construire_docs(projet, data, cadrage, quest, ech):
             "avec présélection automatique des candidatures (ATS).",
             f"**Profil :** {rec.get('diplome', 'Bac+3')} minimum, {rec.get('experience', '1 an')} d'expérience d'enquête quantitative, "
             "maîtrise d'un outil de collecte mobile" + (f" ; atouts : {atouts}" if atouts else "") + ".",
-            f"**Effectifs :** {ech['nb_enqueteurs']} enquêteurs titulaires" + (f" et {n_res} réserves, formées avec l'équipe et mobilisées "
+            f"**Effectifs :** {ech['nb_enqueteurs']} enquêteurs titulaires" + (f" et {n_res} réserve{'s' if n_res > 1 else ''}, formée{'s' if n_res > 1 else ''} avec l'équipe et mobilisée{'s' if n_res > 1 else ''} "
             "seulement pour remplacer un abandon" if n_res else "") + ".",
             "**Rémunération :** au questionnaire validé ; un questionnaire écarté au contrôle qualité n'est pas payé.",
         ]),
@@ -154,7 +154,7 @@ def construire_docs(projet, data, cadrage, quest, ech):
              "des enquêteurs en retard, réallocation des quotas à mi-parcours si nécessaire.") if a_distance else
             (f"**Supervision :** un superviseur sur le terrain pour {nombre(hyp.get('enq_par_superviseur', 8), 0)} enquêteurs, "
              "point quotidien sur le réalisé, réallocation des quotas à mi-parcours si nécessaire."),
-            "**Remplacement :** un enquêteur qui abandonne est remplacé par une réserve du même " + mot + ", qui reprend ses quotas restants."
+            "**Remplacement :** un enquêteur qui abandonne est remplacé par une réserve " + ("de la même " if mot == "zone" else "du même ") + mot + ", qui reprend ses quotas restants."
             if n_res else "**Remplacement :** un enquêteur qui abandonne voit ses quotas répartis entre les enquêteurs de son " + mot + ".",
         ]),
     ] + ([tableau(["Période", "Étape"], [[date_fr(x["debut"]) if x["debut"] == x["fin"] else f"du {date_fr(x['debut'])} au {date_fr(x['fin'])}",
@@ -166,7 +166,7 @@ def construire_docs(projet, data, cadrage, quest, ech):
     for c, v in tot_prof.items():
         lignes_prec.append([f"Profil : {lib[c]}", nombre(v, 0), fmt_marge(v)])
         if len(zones) > 1 and len(tot_prof) > 1 and v // nz:
-            lignes_prec.append([f"{lib[c]} d'un même {mot}", nombre(v // nz, 0), fmt_marge(v // nz)])
+            lignes_prec.append([f"{lib[c]} d'{'une même' if mot == 'zone' else 'un même'} {mot}", nombre(v // nz, 0), fmt_marge(v // nz)])
     precision = [
         tableau(["Niveau de lecture", "Effectif", "Marge indicative (95 %, p = 50 %)"], lignes_prec, "Précision des résultats (ordre de grandeur)", [3, 0.8, 1.3]),
         p("Ces marges sont calculées comme pour un tirage aléatoire simple. L'échantillon étant constitué par quotas (sondage "

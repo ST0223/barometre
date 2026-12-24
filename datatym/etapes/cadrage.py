@@ -127,12 +127,23 @@ def generer(projet):
 
 
 def generer_points(fiche):
-    return [
+    points = [
         "Liste définitive des indicateurs et composition de l'indice synthétique.",
         "Répartition de l'échantillon entre zones et profils.",
         "Outil de collecte retenu (" + noms_outils(fiche) + ") et mode de passation dominant.",
         "Calendrier de restitution et diffusion des résultats.",
     ]
+    # sondage par quotas : chaque niveau lu séparément doit compter au moins 30 répondants
+    n = int(fiche.get("taille") or 0)
+    zones, profils = decouper(fiche.get("zones", "")), profils_depuis_cible(fiche.get("cible", ""))
+    mot = "pays" if sont_des_pays(fiche.get("zones", "")) else "zone"
+    if n and len(zones) > 1 and n / len(zones) < 30:
+        points.insert(1, f"Taille de l'échantillon : environ {n // len(zones)} répondants par {mot}, sous le seuil de 30. Les résultats ne se liront "
+                         f"qu'au niveau global ; il faut au moins {30 * len(zones)} répondants pour une lecture par {mot}.")
+    if n and len(profils) > 1 and n / len(profils) < 30:
+        points.insert(1, f"Taille de l'échantillon : environ {n // len(profils)} répondants par profil, sous le seuil de 30. Regroupez des profils "
+                         f"ou prévoyez au moins {30 * len(profils)} répondants pour une lecture par profil.")
+    return points
 
 
 def actualiser(projet, data):
@@ -246,7 +257,7 @@ def construire_docs(projet, data):
     for p_, k in zip(profils, par_profil):
         precision.append([f"Profil : {p_['libelle']}", nombre(k, 0), fmt_marge(k)])
         if len(zones) > 1 and len(profils) > 1 and k // len(zones):
-            precision.append([f"{p_['libelle']} d'un même {mot} (moyenne)", nombre(k // len(zones), 0), fmt_marge(k // len(zones))])
+            precision.append([f"{p_['libelle']} d'{'une même' if mot == 'zone' else 'un même'} {mot} (moyenne)", nombre(k // len(zones), 0), fmt_marge(k // len(zones))])
 
     # 3.3 éligibilité : les réponses qui mettent fin au questionnaire
     eligibilite = []

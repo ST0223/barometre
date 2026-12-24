@@ -218,7 +218,7 @@ def docx(chemin, projet, d=None):
                 tableau(["", *[s["nom"] for s in d["scenarios"]]], [
                     ["Situation", *[s["contexte"] for s in d["scenarios"]]],
                     ["Rythme du terrain", *[f"{s['rendement']} questionnaires par enquêteur et par jour" for s in d["scenarios"]]],
-                    ["Équipe", *[f"{s['enqueteurs']} enquêteurs + {s['reserves']} réserves" for s in d["scenarios"]]],
+                    ["Équipe", *[f"{s['enqueteurs']} enquêteurs + {s['reserves']} réserve{'s' if s['reserves'] > 1 else ''}" for s in d["scenarios"]]],
                     ["Coût total", *[f"**{fcfa(s['total'])}**" for s in d["scenarios"]]],
                     ["Par questionnaire", *[fcfa(s["par_questionnaire"]) for s in d["scenarios"]]],
                     ["Remise du rapport", *[date_fr(s["rapport"]) for s in d["scenarios"]]],
@@ -300,7 +300,7 @@ def pptx(chemin, projet, d=None):
         k.texte(s, x + 0.3, 2.5, 3.3, 0.9, sc["contexte"], 12, couleur=ct, italique=True)
         k.texte(s, x + 0.3, 3.45, 3.3, 0.6, fcfa(sc["total"]), 24, True, ct)
         k.texte(s, x + 0.3, 4.15, 3.3, 2.2, [f"•  {sc['rendement']} questionnaires / enquêteur / jour",
-                                             f"•  {sc['enqueteurs']} enquêteurs + {sc['reserves']} réserves",
+                                             f"•  {sc['enqueteurs']} enquêteurs + {sc['reserves']} réserve{'s' if sc['reserves'] > 1 else ''}",
                                              f"•  {fcfa(sc['par_questionnaire'])} par questionnaire",
                                              f"•  Rapport le {date_fr(sc['rapport'])}"], 12.5, couleur=ct, interligne=5)
 

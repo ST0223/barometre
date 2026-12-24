@@ -14,7 +14,7 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Emu, Pt
 
-from .banque import avec_kobo, nom_barometre, noms_outils, sont_des_pays
+from .banque import avec_kobo, libelle_hors_cible, nom_barometre, noms_outils, public_organisations, sont_des_pays
 from .etapes.questionnaire import consignes_terrain
 from .outils import MOIS, date_fr
 from .config import auteur_fichiers
@@ -216,9 +216,12 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
                 [pr["libelle"], [("Direction" if pr["niveau"] == "direction" else "Opérationnel", {"taille": 12, "gras": False, "couleur": GRIS})]],
                 14, True, MARINE, PP_ALIGN.CENTER)
     q_profil = next((q for q in toutes if q["id"] == "id_profil"), None)
-    blocs = [("Vérifier le profil d'abord", f"Question {q_profil['var'] if q_profil else 'a3'} : si « Autre fonction », remercier et terminer."),
+    hors = libelle_hors_cible(q_profil)
+    orga = public_organisations(fiche, [pr["libelle"] for pr in profils])
+    blocs = [("Vérifier le profil d'abord", f"Question {q_profil['var'] if q_profil else 'a3'} : si « {hors} », remercier et terminer."),
              (f"Dans le bon {('pays' if pays else 'zone')}", "Chaque enquêteur travaille dans la zone qui lui est attribuée."),
-             ("Secteur visé", f"{fiche.get('secteur') or 'Secteur formel'} ; un seul répondant par structure.")]
+             ("Secteur visé", f"{fiche['secteur']} ; un seul répondant par structure.") if fiche.get("secteur") else
+             ("Public visé", f"{fiche['cible']} ; " + ("un seul répondant par structure." if orga else "une seule réponse par personne."))]
     for i, (t, txt) in enumerate(blocs):
         d.texte(s, 0.6 + i * 4.1, 4.55, 3.8, 0.4, t, 16, True, MARINE)
         d.texte(s, 0.6 + i * 4.1, 5.0, 3.8, 1.0, txt, 14)
@@ -341,7 +344,7 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
     d.intercalaire(5, "Points de vigilance", "Sauts, réponses exclusives et mise en pratique")
     sauts = [["Consentement", "« Non »", "Remercier et terminer"]]
     if q_profil:
-        sauts.append([q_profil["var"], "« Autre fonction »", "Remercier et terminer (hors cible)"])
+        sauts.append([q_profil["var"], f"« {libelle_hors_cible(q_profil)} »", "Remercier et terminer (hors cible)"])
     for q in toutes:
         if q.get("profils"):
             sauts.append([q["var"], "Profil " + " / ".join(lib.get(c, c) for c in q["profils"]), f"Poser {q['var']} ; sinon passer"])
@@ -411,7 +414,7 @@ def generer_pptx(chemin, projet, cadrage, quest, ech):
     d.texte(s, 7.1, 1.6, 5.3, 0.5, "Quiz de fin de formation", 18, True, "FFFFFF")
     d.texte(s, 7.1, 2.2, 5.3, 4.0, [
         "1. Que faire si le consentement est refusé ?",
-        f"2. Et si {q_profil['var'] if q_profil else 'la fonction'} = « Autre fonction » ?",
+        f"2. Et si {q_profil['var'] if q_profil else 'le profil'} = « {libelle_hors_cible(q_profil)} » ?",
         "3. Combien de réponses au maximum pour un choix multiple ?",
         "4. Quand lit-on « Ne sait pas » ?",
         f"5. Votre objectif quotidien moyen ? (≈ {str(round(fiche['taille'] / len(jours) / max(ech['nb_enqueteurs'], 1), 1)).replace('.', ',')})",

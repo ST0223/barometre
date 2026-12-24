@@ -200,9 +200,12 @@ def echantillonnage(projet, quest, data):
     profils = data["profils"]
     q = {(z, c): v for z, c, v in data["quotas"]}
     secteurs = [s.strip() for s in str(fiche.get("secteur") or "").split(",") if s.strip()]
+    secteurs_plan = data.get("secteurs") or E.secteurs_plan(quest)
+    ps_act = P.get("poids_secteurs") or {s["code"]: 1 for s in secteurs_plan}
     schema = _obj({
         "poids_zones": {"type": "array", "items": _obj({"zone": {"type": "string", "enum": zones}, "poids": _N})},
         "poids_profils": {"type": "array", "items": _obj({"code": {"type": "string", "enum": [p["code"] for p in profils]}, "poids": _N})},
+        "poids_secteurs": {"type": "array", "items": _obj({"code": {"type": "string", "enum": [s["code"] for s in secteurs_plan] or [""]}, "poids": _N})},
         "rendement": _N, "part_reserve": _N, "justification": _LS, "alertes": _LS,
     })
     consigne = f"""Étude : {fiche['theme']}. Objectif : {fiche['objectif']}.
@@ -215,13 +218,17 @@ Pays ou zones et poids actuels : {_json(P['poids_zones'])}
 Rendement actuel : {P.get('rendement')} questionnaires par enquêteur et par jour ; taux de réalisation {P.get('marge')} ;
 réserves {P.get('part_reserve', 15)} % ; {data['nb_enqueteurs']} enquêteurs.
 Quotas actuels (zone, profil, effectif) : {_json([[z, c, v] for (z, c), v in q.items()])}
+Secteurs (code, libellé, poids actuel) : {_json([[s['code'], s['libelle'], ps_act.get(s['code'], 1)] for s in secteurs_plan]) if secteurs_plan else 'aucun (pas de question de secteur)'}
 
 Propose les paramètres du plan de sondage par quotas :
 - un poids par zone et par profil (nombres positifs, relatifs entre eux ; les effectifs sont ensuite répartis
   proportionnellement aux produits des poids) : chaque zone et chaque profil que le rapport lira séparément doit
   atteindre au moins 30 répondants si la taille le permet ; dis-le si elle ne le permet pas ;
 - le rendement réaliste (questionnaires par enquêteur et par jour) pour cette cible et ce mode de collecte ;
-- la part de réserves (% des enquêteurs).
+- la part de réserves (% des enquêteurs) ;
+- s'il y a des secteurs, un poids par secteur : il fixe l'objectif de suivi de chaque secteur dans chaque pays (pas de
+  quota par enquêteur) ; un secteur rare dans la population peut recevoir moins, mais un secteur lu séparément dans le
+  rapport doit viser au moins 30 répondants. Liste vide s'il n'y a pas de secteurs.
 « justification » : 3 à 6 phrases courtes qui expliquent les choix (allocation, redressement à prévoir, précision
 indicative). « alertes » : les risques (cellules trop petites, rendement intenable, profil rare), vide s'il n'y en a pas.
 Garde les poids actuels quand ils sont déjà adaptés : une proposition identique est une bonne réponse."""
@@ -231,6 +238,9 @@ Garde les poids actuels quand ils sont déjà adaptés : une proposition identiq
     pp = {x["code"]: float(x["poids"]) for x in res["poids_profils"] if x["code"] in P["poids_profils"] and 0 < float(x["poids"]) <= 100}
     nouveaux["poids_zones"] = {z: round(pz.get(z, v), 2) for z, v in P["poids_zones"].items()}
     nouveaux["poids_profils"] = {c: round(pp.get(c, v), 2) for c, v in P["poids_profils"].items()}
+    if secteurs_plan:
+        pss = {x["code"]: float(x["poids"]) for x in res.get("poids_secteurs") or [] if x["code"] in ps_act and 0 < float(x["poids"]) <= 100}
+        nouveaux["poids_secteurs"] = {c: round(pss.get(c, v), 2) for c, v in ps_act.items()}
     if 1 <= float(res.get("rendement") or 0) <= 20:
         nouveaux["rendement"] = round(float(res["rendement"]) * 2) / 2
     if 0 <= float(res.get("part_reserve") or -1) <= 50:
@@ -240,9 +250,11 @@ Garde les poids actuels quand ils sont déjà adaptés : une proposition identiq
     lib = {p["code"]: p["libelle"] for p in profils}
     petites = [f"{z} × {lib[c]} : {v}" for (z, c), v in qa.items() if v < 30]
     par_zone = [{"zone": z, "avant": data["tot_zone"][z], "apres": apres["tot_zone"][z]} for z in zones]
+    ts_av, ts_ap = data.get("tot_secteur") or {}, apres.get("tot_secteur") or {}
+    par_secteur = [{"code": s["code"], "secteur": s["libelle"], "avant": ts_av.get(s["code"], ""), "apres": ts_ap.get(s["code"], "")} for s in secteurs_plan]
     par_profil = [{"code": c, "profil": lib[c], "avant": sum(q[(z, c)] for z in zones), "apres": sum(qa[(z, c)] for z in zones)} for c in lib]
     return {"params": nouveaux, "justification": res.get("justification") or [], "alertes": res.get("alertes") or [],
-            "apercu": {"par_zone": par_zone, "par_profil": par_profil, "petites_cellules": petites,
+            "apercu": {"par_zone": par_zone, "par_profil": par_profil, "par_secteur": par_secteur, "petites_cellules": petites,
                        "enqueteurs": [data["nb_enqueteurs"], apres["nb_enqueteurs"]],
                        "budget": [data["budget"]["total"], apres["budget"]["total"]],
                        "rendement": [P.get("rendement"), nouveaux.get("rendement")],

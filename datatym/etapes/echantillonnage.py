@@ -3,7 +3,7 @@ import math
 from datetime import date, timedelta
 
 from .. import budget, equipe
-from ..banque import decouper, du_barometre, nom_barometre, poids_profil, slug, sont_des_pays
+from ..banque import decouper, du_barometre, nom_barometre, poids_profil, public_organisations, slug, sont_des_pays
 from ..charte import liste, p, section, tableau, chiffres
 from ..config import auteur_fichiers, charger_parametres
 from ..outils import NOTE_MARGE, aujourdhui, date_courte, date_fr, debut_collecte, fcfa, fmt_marge, jours_collecte, nombre, pct, repartir
@@ -57,7 +57,8 @@ def recrutement_defaut(projet, n_enq, jours, n_res=0, hyp=None):
         ],
         "experience": "1 an", "diplome": "Bac+3",
         "competences": [
-            "Expérience d'enquête quantitative, idéalement auprès d'entreprises ou de professionnels.",
+            "Expérience d'enquête quantitative, idéalement auprès d'entreprises ou de professionnels."
+            if public_organisations(fiche, decouper(fiche["cible"])) else "Expérience d'enquête quantitative, idéalement auprès du grand public.",
             "Maîtrise d'un outil de collecte mobile (KoboCollect, ODK, QuestionPro ou équivalent).",
             "Aisance relationnelle, sens de l'écoute et présentation soignée.",
             "Rigueur, ponctualité et respect de la confidentialité.",
@@ -123,6 +124,13 @@ def actualiser_recrutement(prec, defaut):
     return rec
 
 
+def secteurs_plan(quest):
+    """Secteurs de la question de secteur qui reçoivent un objectif (« Autre secteur » et « Autre » restent des sorties)."""
+    q = next((x for x in quest.get("questions_plates") or [] if x.get("id") == "id_secteur"), None)
+    return [{"code": m["code"], "libelle": m["label"]} for m in (q or {}).get("modalites") or []
+            if m["code"] not in ("autre", "autre_hors") and not str(m["label"]).lower().startswith("autre")]
+
+
 def calculer(projet, quest, params, recrutement=None):
     fiche = projet["fiche"]
     n = fiche["taille"]
@@ -144,6 +152,15 @@ def calculer(projet, quest, params, recrutement=None):
         for j, pr in enumerate(profils):
             quotas[(z, pr["code"])] = cellules[i * len(profils) + j]
     tot_zone = {z: sum(quotas[(z, pr["code"])] for pr in profils) for z in zones}
+    # objectifs de suivi par secteur, dans chaque pays : le tableau de bord les reprend tels quels
+    secteurs = secteurs_plan(quest)
+    ps = params.get("poids_secteurs") or {}
+    params["poids_secteurs"] = {s["code"]: ps.get(s["code"], 1) for s in secteurs}
+    quotas_secteur = []
+    for z in zones:
+        for s, v in zip(secteurs, repartir(tot_zone[z], [max(float(params["poids_secteurs"][s["code"]] or 0), 0) for s in secteurs]) if secteurs else []):
+            quotas_secteur.append([z, s["code"], v])
+    tot_secteur = {s["code"]: sum(v for _, c, v in quotas_secteur if c == s["code"]) for s in secteurs}
 
     # Besoin par zone (au moins un enquêteur par zone) : c'est ce qui est demandé aux RH
     besoin = dict(zip(zones, [k + 1 for k in repartir(n_enq - len(zones), [tot_zone[z] for z in zones])]))
@@ -233,7 +250,8 @@ def calculer(projet, quest, params, recrutement=None):
     rec = actualiser_recrutement(recrutement, recrutement_defaut(projet, sum(besoin.values()), jours, n_res, params["hypotheses"]))
     return {"params": params, "zones": zones, "profils": profils, "jours": [d.isoformat() for d in jours],
             "nb_enqueteurs": n_enq, "besoin": besoin, "reserve": reserve, "reserves": reserves, "equipe_rh": bool(liste_rh), "quotas": [[z, c, v] for (z, c), v in quotas.items()], "tot_zone": tot_zone,
-            "enqueteurs": enqueteurs, "calendrier": calendrier, "budget": bud, "recrutement": rec}
+            "enqueteurs": enqueteurs, "calendrier": calendrier, "budget": bud, "recrutement": rec,
+            "secteurs": secteurs, "quotas_secteur": quotas_secteur, "tot_secteur": tot_secteur}
 
 
 def generer(projet, quest, precedent=None):
@@ -285,7 +303,7 @@ def construire_docs(projet, data, quest):
                     + [[f"Profil : {lib[c]}", str(sum(q[(z, c)] for z in data['zones'])), fmt_marge(sum(q[(z, c)] for z in data['zones']))] for c in codes],
                     "Précision attendue (ordre de grandeur)"),
             p(NOTE_MARGE, "note"),
-        ], source="auto"),
+        ] + (_objectifs_secteurs(data, Z) if data.get("quotas_secteur") else []), source="auto"),
         section("repartition", "3. Répartition par enquêteur", [
             p(("Les enquêteurs sont ceux de la liste transmise par les ressources humaines, affectés à leur pays de résidence. "
                if data.get("equipe_rh") else "Les enquêteurs sont désignés Enq1, Enq2… tant que la liste des ressources humaines n'est pas chargée. ")
@@ -351,7 +369,7 @@ def construire_docs(projet, data, quest):
             section("objet", "1. Objet de la demande", [p(
                 "Datatym demande au service des ressources humaines de publier une annonce de recrutement sur le site d'emploi, "
                 "à partir du profil recherché ci-dessous, de sélectionner "
-                f"{sum(besoin.values())} enquêteurs titulaires{f' et {n_res} réserves' if n_res else ''}, "
+                f"{sum(besoin.values())} enquêteurs titulaires{f" et {n_res} réserve{'s' if n_res > 1 else ''}" if n_res else ''}, "
                 "puis de retourner la liste des enquêteurs retenus dans le fichier Excel joint.")], source="auto"),
             section("besoin", f"2. Besoin par {Z.lower()}", [
                 tableau([Z, "Titulaires", "Réserves", "Questionnaires à réaliser"],
@@ -399,6 +417,21 @@ def construire_docs(projet, data, quest):
         ],
     }
     return {"note_echantillonnage": note, "demande_rh": demande}
+
+
+def _objectifs_secteurs(data, Z):
+    """Objectifs de suivi par pays et par secteur : repris par le tableau de bord de la collecte."""
+    secs = data["secteurs"]
+    q = {(z, c): v for z, c, v in data["quotas_secteur"]}
+    lignes = [[z] + [str(q.get((z, s["code"]), 0)) for s in secs] + [str(data["tot_zone"][z])] for z in data["zones"]]
+    lignes.append(["**Total**"] + [f"**{data['tot_secteur'][s['code']]}**" for s in secs] + [f"**{sum(data['tot_zone'].values())}**"])
+    return [
+        p(f"Les secteurs ne font pas l'objet d'un quota par enquêteur. Chaque {Z.lower()} reçoit un objectif par secteur, qui sert au "
+          "suivi de la collecte (tableau de bord, croisement par secteur) et oriente la recherche des répondants. "
+          "Un secteur sous-représenté à la clôture se signale dans la note de suivi et, si besoin, se redresse à l'analyse."),
+        tableau([Z] + [s["libelle"] for s in secs] + ["Total"], lignes, f"Objectifs de suivi par {Z.lower()} et par secteur",
+                taille=8.5 if len(secs) > 5 else 10),
+    ]
 
 
 def doc_budget(projet, data, jours):
