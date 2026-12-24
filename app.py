@@ -895,7 +895,7 @@ def agent_apurement_appliquer(slug):
     p = _projet(slug)
     c = request.get_json(force=True)
     try:
-        agents.appliquer_apurement(p, c.get("recodages") or [], c.get("regroupements") or [])
+        agents.appliquer_apurement(p, c.get("recodages") or [], c.get("regroupements") or [], c.get("nettoyage") or [])
     except ValueError as exc:
         return jsonify({"erreur": str(exc)}), 400
     moteur.rafraichir_collecte(p)

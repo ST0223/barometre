@@ -8,7 +8,8 @@ Les quatre agents :
   - cadrage : lit la note de cadrage importée et remplit la fiche de l'étude (écran « Lancer une étude ») ;
   - echantillonnage : propose la répartition des quotas par pays et par profil, et le rendement ;
   - questionnaire : relit les questions et propose des formulations, des réponses et des consignes plus justes ;
-  - apurement : propose le recodage des « Autre (préciser) » et le regroupement des noms de collecteurs.
+  - apurement : propose le recodage des « Autre (préciser) », le regroupement des noms de collecteurs et le nettoyage
+    de la base (doublons, valeurs inhabituelles, incohérences, questionnaires incomplets).
 """
 import copy
 import json
@@ -16,6 +17,7 @@ import re
 from datetime import date
 
 from . import llm
+from .outils import en_nombre
 
 # ------------------------------------------------------------------ règles de méthode communes
 METHODE = """Tu es un agent de BAROMAKER, la plateforme de Datatym (cabinet d'études et de données en Afrique de l'Ouest et
@@ -37,7 +39,9 @@ non probabilistes. En particulier :
   exclusives et exhaustives ; des échelles équilibrées (autant de positions favorables que défavorables) ; un
   « Ne sait pas » distinct, jamais au milieu de l'échelle ; une durée de 15 minutes au plus.
 - Apurement : les réponses reçues ne sont jamais modifiées, chaque correction est tracée et annulable. On ne recode
-  une réponse que si le sens est sans ambiguïté ; dans le doute, elle reste en « Autre ».
+  une réponse que si le sens est sans ambiguïté ; dans le doute, elle reste en « Autre ». On n'écarte une réponse
+  que pour un motif établi (doublon avéré, questionnaire inexploitable) et on ne remplace jamais une valeur par une
+  estimation : une valeur impossible devient une valeur manquante.
 - Transparence : tu n'inventes aucun chiffre, aucun nom, aucune source. Ce que tu proposes sans l'avoir lu dans les
   documents est présenté comme une proposition, avec sa raison.
 - Confidentialité : tu ne demandes ni ne reproduis de coordonnées de répondants.
@@ -62,9 +66,11 @@ LISTE = [
              "les questions doubles, orientées ou trop longues, et la durée de l'entretien. Les codes et les variables "
              "ne changent pas ; vous choisissez les propositions à reprendre, puis vous enregistrez."},
     {"cle": "apurement", "nom": "Agent d'apurement", "ou": "Étape Collecte › Apurement",
-     "role": "Propose de recoder les réponses « Autre (préciser) » dans une modalité existante quand le sens est sans "
-             "ambiguïté, et de regrouper les écritures d'un même collecteur. Chaque proposition est motivée ; celles "
-             "que vous appliquez sont inscrites au journal et restent annulables. Les réponses reçues ne changent pas."},
+     "role": "Nettoie la base : il propose de recoder les réponses « Autre (préciser) » dans une modalité existante quand "
+             "le sens est sans ambiguïté, de regrouper les écritures d'un même collecteur, d'écarter les doublons et les "
+             "questionnaires inexploitables, et de vider, corriger ou confirmer les valeurs inhabituelles et incohérentes "
+             "signalées par les contrôles. Chaque proposition est motivée ; celles que vous appliquez sont inscrites au "
+             "journal et restent annulables. Les réponses reçues ne changent pas."},
 ]
 
 
@@ -331,8 +337,93 @@ Garde le tutoiement ou le vouvoiement du questionnaire (vouvoiement par défaut)
 
 
 # ------------------------------------------------------------------ 4. agent d'apurement
+ACTIONS = {"ecarter": "Écarter la réponse", "vider": "Vider la valeur", "corriger": "Corriger la valeur", "confirmer": "Confirmer la valeur"}
+
+
+def _cas_nettoyage(projet, A):
+    """Cas signalés par les contrôles de la plateforme, résumés pour l'agent (ni nom ni coordonnée de répondant)."""
+    from .etapes import collecte
+    df = collecte.lire(projet)
+    quest = (projet["etapes"]["questionnaire"].get("data") or {})
+    qs = [q for q in quest.get("questions_plates") or [] if q["type"] != "note" and q["id"] != "id_enqueteur"]
+    remplissage = {}
+    if df is not None and not df.empty:
+        cols = [q["var"] for q in qs if q["var"] in df]
+        if cols:
+            remplis = (df[cols].astype(str).apply(lambda c: c.str.strip() != "")).sum(axis=1)
+            remplissage = dict(zip(df["_id"].astype(str), (100 * remplis / len(cols)).round(0)))
+    ct = A.controles(projet)
+    doublons = [{"groupe": k, "motif": g["motif"],
+                 "reponses": [{"id": r["id"], "collecteur": r["collecteur"], "date": r["date"], "duree_minutes": r["duree"],
+                               "remplissage_pct": remplissage.get(r["id"])} for r in g["reponses"]]}
+                for k, g in enumerate(A.doublons(projet)[:40])]
+    par_var = {q["var"]: q for q in qs}
+    aberrantes = [{"id": x["id"], "var": x["var"], "valeur": x["valeur"], "motif": x["motif"]} for x in ct["aberrantes"][:80]]
+    # chaque question concernée une seule fois : libellé, type et modalités (code, libellé)
+    questions = {v: {"question": f"{q['num']}. {q['texte'][:300]}", "type": q["type"],
+                     "modalites": [[m["code"], m["label"]] for m in q.get("modalites") or []][:40]}
+                 for v, q in par_var.items() if v in {x["var"] for x in aberrantes}}
+    incoherences = [{"var": x["var"], "question": f"{x['num']}. {x['question']}", "motif": x["motif"],
+                     "ids": [r["id"] for r in x["reponses"]][:40]} for x in ct["incoherences"][:30]]
+    incomplets = [{"id": x["id"], "collecteur": x["collecteur"], "remplissage_pct": x["taux"], "vides": x["vides"],
+                   "attendues": x["attendues"]} for x in ct["incomplets"][:60]]
+    return {"doublons": doublons, "questions": questions, "aberrantes": aberrantes, "incoherences": incoherences, "incomplets": incomplets,
+            "seuil": ct["seuil"], "structure": [f"{x['num']}. {x['question']} : {x['motif']}" for x in ct["structure"]]}
+
+
+def _valider_nettoyage(propositions, cas, projet, A):
+    """Ne garde que les actions portant sur un cas signalé, avec une valeur conforme à la question."""
+    quest = (projet["etapes"]["questionnaire"].get("data") or {})
+    par_var = {q["var"]: q for q in quest.get("questions_plates") or []}
+    groupes = {g["groupe"]: {r["id"] for r in g["reponses"]} for g in cas["doublons"]}
+    ids_doublons = {i: k for k, ids in groupes.items() for i in ids}
+    ids_incomplets = {x["id"] for x in cas["incomplets"]}
+    aber = {(x["id"], x["var"]): x for x in cas["aberrantes"]}
+    incoh = {(i, x["var"]): x for x in cas["incoherences"] for i in x["ids"]}
+    deja = {c["id"] for c in A.actives(projet) if c["var"] == A.EXCLURE}
+    ecartes, retenues, vus = {}, [], set()
+    for p in propositions:
+        act, ident, var = p.get("action"), str(p.get("id") or ""), p.get("var") or ""
+        if act not in ACTIONS or ident in deja:
+            continue
+        if act == "ecarter":
+            if ident in ecartes.values() or (ident not in ids_doublons and ident not in ids_incomplets):
+                continue
+            k = ids_doublons.get(ident)
+            if k is not None and len({i for i, g in ecartes.items() if g == k} | {ident}) >= len(groupes[k]):
+                continue  # dans un groupe de doublons, au moins une réponse est gardée
+            ecartes[ident] = k
+            cat = "Doublon" if k is not None else "Questionnaire incomplet"
+            retenues.append({"action": act, "id": ident, "var": "", "question": "", "categorie": cat, "avant": "", "valeur": "",
+                             "motif": p.get("motif", "")})
+            continue
+        cas_v = aber.get((ident, var)) or (incoh.get((ident, var)) if act == "vider" else None)
+        q = par_var.get(var)
+        if not cas_v or not q or (ident, var) in vus:
+            continue
+        valeur = str(p.get("valeur") or "").strip() if act == "corriger" else ""
+        if act == "corriger":
+            if not valeur or valeur == str(cas_v.get("valeur", "")):
+                continue
+            if q["type"] in ("select_one", "select_multiple"):
+                codes = {m["code"] for m in q.get("modalites") or []}
+                if any(c not in codes for c in valeur.split()) or (q["type"] == "select_one" and len(valeur.split()) > 1):
+                    continue
+            if q["type"] == "integer" and en_nombre(valeur) is None:
+                continue
+        vus.add((ident, var))
+        lib = {m["code"]: m["label"] for m in q.get("modalites") or []}
+        retenues.append({"action": act, "id": ident, "var": var, "question": f"{q['num']}. {q['texte']}",
+                         "categorie": "Valeur inhabituelle" if (ident, var) in aber else "Incohérence",
+                         "avant": str(cas_v.get("valeur", "")), "valeur": valeur,
+                         "valeur_label": ", ".join(lib.get(c, c) for c in valeur.split()), "motif": p.get("motif", "")})
+    # une réponse écartée n'a plus besoin d'être corrigée
+    return [r for r in retenues if r["action"] == "ecarter" or r["id"] not in ecartes]
+
+
 def apurement(projet):
-    """Recodages des « Autre » restant à traiter et regroupements de collecteurs, vérifiés contre les listes de l'étude."""
+    """Propositions de nettoyage de la base, vérifiées contre les listes et les contrôles de l'étude : recodage des
+    « Autre », regroupement des collecteurs, doublons, valeurs inhabituelles, incohérences, questionnaires incomplets."""
     from . import apurement as A
     autres = A.autres(projet)
     cols = A.collecteurs(projet)
@@ -341,11 +432,16 @@ def apurement(projet):
                  for q in autres]
     a_traiter = [q for q in a_traiter if q["textes"]]
     noms = [{"nom": c["nom"], "reponses": c["n"], "liste_officielle": not c["hors_liste"]} for c in cols if not c["vers"]]
-    if not a_traiter and len(noms) < 2:
-        return {"recodages": [], "regroupements": [], "remarques": ["Rien à traiter : aucun « Autre » en attente et un seul nom de collecteur."]}
+    cas = _cas_nettoyage(projet, A)
+    rien_a_nettoyer = not (cas["doublons"] or cas["aberrantes"] or cas["incoherences"] or cas["incomplets"])
+    if not a_traiter and len(noms) < 2 and rien_a_nettoyer:
+        return {"recodages": [], "regroupements": [], "nettoyage": [], "remarques": [
+            "Rien à traiter : aucun « Autre » en attente, un seul nom de collecteur et aucun cas signalé par les contrôles."]}
     schema = _obj({
         "recodages": {"type": "array", "items": _obj({"var": _S, "cle": _S, "code": _S, "motif": _S})},
         "regroupements": {"type": "array", "items": _obj({"nom": _S, "vers": _S, "motif": _S})},
+        "nettoyage": {"type": "array", "items": _obj({"action": {"type": "string", "enum": list(ACTIONS)},
+                                                      "id": _S, "var": _S, "valeur": _S, "motif": _S})},
         "remarques": _LS,
     })
     fiche = projet["fiche"]
@@ -354,7 +450,12 @@ def apurement(projet):
 1. Réponses « Autre (préciser) » à traiter, question par question, avec les modalités existantes (code, libellé) :
 {_json(a_traiter)}
 Pour chaque texte dont le sens correspond SANS AMBIGUÏTÉ à une modalité existante, propose un recodage
-(« var », « cle » du texte, « code » de la modalité, « motif » en une phrase). Si le texte est vraiment autre chose,
+(« var », « cle » du texte, « code » de la modalité, « motif » en une phrase). Sont le même sens : un sigle et sa forme
+développée dans les deux sens (« Directeur des Ressources Humaines » = « DRH », « Directeur Administratif et Financier »
+= « DAF », « Directeur Général » = « DG », « Responsable RH » = « Responsable des ressources humaines »), le masculin et
+le féminin (« Directrice » = « Directeur »), les fautes d'orthographe, les majuscules et les accents, et un intitulé
+équivalent dans l'usage local (« Gérant » d'une petite entreprise = « Dirigeant » si la liste le prévoit). Une fonction
+voisine mais distincte (« Assistant DRH » n'est pas « DRH ») ne se recode pas. Si le texte est vraiment autre chose,
 propose le code « autre » (laisser en « Autre ») seulement si c'est certain ; sinon ne propose rien.
 
 2. Noms de collecteurs enregistrés (nombre de réponses, nom de la liste officielle ou saisi à la main) :
@@ -363,7 +464,26 @@ Propose de regrouper deux écritures d'une MÊME personne (faute de frappe, ordr
 « nom » = l'écriture à regrouper, « vers » = le nom à garder (de préférence celui de la liste officielle).
 Ne regroupe jamais deux personnes différentes qui partagent seulement un prénom ou un nom de famille.
 
-« remarques » : 0 à 4 constats utiles pour l'apurement."""
+3. Nettoyage : cas signalés par les contrôles automatiques de la plateforme.
+{_json(cas)}
+Pour chaque cas, propose au plus une action dans « nettoyage » (« id » de la réponse, « var » de la question, « motif »
+en une phrase qui cite le constat), ou rien si le cas doit rester tel quel :
+- « ecarter » (var vide) : une réponse en double — garde dans chaque groupe la plus complète, puis la plus ancienne,
+  et n'écarte jamais toutes les réponses d'un groupe ; ou un questionnaire trop incomplet pour être exploité
+  (remplissage nettement sous le seuil de {cas['seuil']} %). Un même téléphone ou une même entreprise peut aussi
+  être deux répondants distincts : dans le doute, ne propose rien et signale-le dans les remarques.
+- « vider » : réponse donnée à une question qui ne concernait pas le répondant (incohérence), ou valeur impossible
+  qu'on ne peut pas rétablir (elle devient une valeur manquante).
+- « corriger » avec « valeur » : seulement si la bonne valeur est CERTAINE (nombre écrit en lettres ou avec une unité,
+  code de modalité évident) ; la valeur est un nombre, ou un code de modalité de la question. Tu n'inventes jamais une
+  réponse et tu ne devines pas un ordre de grandeur.
+- « confirmer » : valeur inhabituelle mais plausible pour ce répondant (une grande entreprise peut déclarer un effectif
+  élevé) ; elle est gardée et ne sera plus signalée.
+Laisse « valeur » vide sauf pour « corriger », et « var » vide pour « ecarter ».
+Les écarts de « structure » (question absente ou condition différente dans le formulaire de collecte) ne se corrigent
+pas réponse par réponse : signale-les dans les remarques.
+
+« remarques » : 0 à 5 constats utiles pour l'apurement (par exemple un collecteur qui concentre les doublons)."""
     res = _appeler(consigne, schema)
     par_var = {q["var"]: q for q in autres}
     recodages = []
@@ -383,11 +503,13 @@ Ne regroupe jamais deux personnes différentes qui partagent seulement un préno
             continue
         vus.add(a["cle"])
         regroupements.append({"nom": a["nom"], "vers": b["nom"], "n": a["n"], "motif": r["motif"]})
-    return {"recodages": recodages, "regroupements": regroupements, "remarques": res.get("remarques") or []}
+    nettoyage = _valider_nettoyage(res.get("nettoyage") or [], cas, projet, A)
+    return {"recodages": recodages, "regroupements": regroupements, "nettoyage": nettoyage, "remarques": res.get("remarques") or []}
 
 
-def appliquer_apurement(projet, recodages, regroupements):
-    """Applique les propositions retenues par le chargé d'études ; renvoie le nombre de recodages et de regroupements faits."""
+def appliquer_apurement(projet, recodages, regroupements, nettoyage=()):
+    """Applique les propositions retenues par le chargé d'études ; renvoie le nombre de recodages, de regroupements
+    et d'actions de nettoyage faits (une action devenue sans objet entre-temps est passée)."""
     from . import apurement as A
     from . import store
     n_r = n_g = 0
@@ -397,7 +519,26 @@ def appliquer_apurement(projet, recodages, regroupements):
     for g in regroupements or []:
         A.regrouper(projet, g.get("nom"), g.get("vers"))
         n_g += 1
-    if n_r or n_g:
-        store.journaliser(projet, f"Agent d'apurement : {n_r} « Autre » recodé(s), {n_g} nom(s) de collecteur regroupé(s), "
-                                  "propositions retenues par le chargé d'études.")
-    return n_r, n_g
+    faits = {k: 0 for k in ACTIONS}
+    for x in nettoyage or []:
+        act, ident = x.get("action"), str(x.get("id") or "")
+        motif = "Agent d'apurement : " + (str(x.get("motif") or "").strip() or ACTIONS.get(act, ""))
+        try:
+            if act == "ecarter":
+                A.corriger(projet, ident, A.EXCLURE, "", motif)
+            elif act in ("vider", "corriger"):
+                A.corriger(projet, ident, x.get("var"), x.get("valeur", "") if act == "corriger" else "", motif)
+            elif act == "confirmer":
+                A.confirmer(projet, ident, x.get("var"), motif)
+            else:
+                continue
+            faits[act] += 1
+        except ValueError:
+            continue
+    n_n = sum(faits.values())
+    if n_r or n_g or n_n:
+        detail = ", ".join(f"{n} {l.lower()}" for l, n in [("réponse(s) écartée(s)", faits["ecarter"]), ("valeur(s) vidée(s)", faits["vider"]),
+                                                          ("valeur(s) corrigée(s)", faits["corriger"]), ("valeur(s) confirmée(s)", faits["confirmer"])] if n)
+        store.journaliser(projet, f"Agent d'apurement : {n_r} « Autre » recodé(s), {n_g} nom(s) de collecteur regroupé(s)"
+                                  + (f", {detail}" if detail else "") + ", propositions retenues par le chargé d'études.")
+    return n_r, n_g, n_n

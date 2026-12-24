@@ -6,7 +6,8 @@ Il sert de cahier des charges. On développe les agents un par un, dans l'ordre 
 
 > **État au 24/12/2026.** Quatre agents sont en service, à la demande de l'utilisateur : **cadrage** (agent 3
 > ci-dessous), **échantillonnage** (nouveau), **questionnaire** (relecture et reformulation des questions, à la place
-> de l'agent 1 de conception) et **apurement** (agent 5). Ils sont décrits dans le README et dans Paramètres.
+> de l'agent 1 de conception) et **apurement** (agent 5, étendu au nettoyage de la base : doublons, valeurs
+> inhabituelles, incohérences, questionnaires incomplets). Ils sont décrits dans le README et dans Paramètres.
 > La confection du questionnaire sur la plateforme est **conservée** : l'agent du questionnaire l'améliore. Restent à
 > faire : l'agent de correspondance d'une base (4), l'agent de lecture du formulaire (2) et l'agent de rédaction (6).
 

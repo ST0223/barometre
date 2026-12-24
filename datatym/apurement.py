@@ -531,7 +531,10 @@ def controles(projet):
     if df is None or df.empty:
         return vide
     quest = _quest(projet)
-    qs = [q for q in quest.get("questions_plates") or [] if q["var"] in df and q["type"] != "note"]
+    # le consentement est ramené à « oui » / « non » pour toutes les sources (et filtré par la base de contrôle) :
+    # il ne se contrôle pas contre les codes du formulaire
+    consent = {"consentement", collecte.variable_consentement(quest)}
+    qs = [q for q in quest.get("questions_plates") or [] if q["var"] in df and q["type"] != "note" and q["var"] not in consent]
     par_id = {q["id"]: q for q in quest.get("questions_plates") or []}
     v_enq, _, v_prof = collecte.variables_cles(quest)
     col_enq = "enqueteur" if "enqueteur" in df else v_enq

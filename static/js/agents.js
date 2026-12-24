@@ -103,9 +103,13 @@ function rendreAgentQuestionnaire(z, e) {
 }
 
 // ------------------------------------------------------------------ apurement
+const ACTION_AGENT = { ecarter: "Écarter la réponse", vider: "Vider la valeur", corriger: "Corriger en", confirmer: "Garder (valeur vérifiée)" };
+
 function rendreAgentApurement(majApres) {
   return (c, r) => {
-    const n = r.recodages.length + r.regroupements.length;
+    const net = r.nettoyage || [];
+    const n = r.recodages.length + r.regroupements.length + net.length;
+    const proposition = (x) => x.action === "corriger" ? `${ACTION_AGENT.corriger} <b>${esc(x.valeur_label || x.valeur)}</b>` : `<b>${ACTION_AGENT[x.action]}</b>`;
     c.innerHTML = `
       ${listeAgent("Constats", r.remarques)}
       ${r.recodages.length ? `<div class="lib" style="margin:10px 0 6px">« Autre (préciser) » à recoder</div>
@@ -116,6 +120,11 @@ function rendreAgentApurement(majApres) {
       <div class="grille-tab"><table><thead><tr><th style="width:34px"></th><th>Nom enregistré</th><th style="width:80px">Réponses</th><th>Regrouper sous</th><th style="width:220px">Motif</th></tr></thead><tbody>
         ${r.regroupements.map((x, k) => `<tr><td><input type="checkbox" data-agent-reg="${k}" checked></td><td>${esc(x.nom)}</td><td>${x.n}</td><td><b>${esc(x.vers)}</b></td><td class="aide" style="font-size:12px">${esc(x.motif)}</td></tr>`).join("")}
       </tbody></table></div>` : ""}
+      ${net.length ? `<div class="lib" style="margin:12px 0 6px">Nettoyage de la base : doublons, valeurs inhabituelles, incohérences, questionnaires incomplets</div>
+      <div class="grille-tab"><table><thead><tr><th style="width:34px"></th><th style="width:150px">Constat</th><th style="width:110px">Réponse</th><th>Question</th><th style="width:110px">Valeur reçue</th><th style="width:170px">Proposition</th><th style="width:220px">Motif</th></tr></thead><tbody>
+        ${net.map((x, k) => `<tr><td><input type="checkbox" data-agent-net="${k}" ${x.action === "ecarter" ? "" : "checked"}></td><td>${esc(x.categorie)}</td><td><code>${esc(x.id)}</code></td><td>${esc(x.question || "Toute la réponse")}</td><td>${esc(x.avant)}</td><td>${proposition(x)}</td><td class="aide" style="font-size:12px">${esc(x.motif)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <p class="aide" style="margin:6px 0 0;font-size:12px">Les réponses à écarter ne sont pas cochées d'office : écarter une réponse réduit l'échantillon, vérifiez-la avant.</p>` : ""}
       ${n ? `<div class="actions" style="margin-top:10px"><button class="btn btn-primaire btn-petit" data-agent-appliquer>${ico("check")} Appliquer les propositions cochées</button>
         <button class="btn btn-petit" data-agent-fermer>Ignorer</button></div>` : `<p class="aide" style="margin:8px 0">Rien à proposer pour l'instant.</p><div class="actions"><button class="btn btn-petit" data-agent-fermer>Fermer</button></div>`}`;
     c.querySelector("[data-agent-fermer]").onclick = () => (c.innerHTML = "");
@@ -123,10 +132,11 @@ function rendreAgentApurement(majApres) {
     if (b) b.onclick = (ev) => occupe(ev.currentTarget, async () => {
       const recodages = [...c.querySelectorAll("[data-agent-rec]:checked")].map((x) => r.recodages[+x.dataset.agentRec]);
       const regroupements = [...c.querySelectorAll("[data-agent-reg]:checked")].map((x) => r.regroupements[+x.dataset.agentReg]);
-      if (!recodages.length && !regroupements.length) return toast("Cochez au moins une proposition.", "erreur");
+      const nettoyage = [...c.querySelectorAll("[data-agent-net]:checked")].map((x) => net[+x.dataset.agentNet]);
+      if (!recodages.length && !regroupements.length && !nettoyage.length) return toast("Cochez au moins une proposition.", "erreur");
       try {
-        majApres(await api("POST", `/api/projets/${S.projet.slug}/agents/apurement/appliquer`, { recodages, regroupements }),
-          `${recodages.length} recodage(s) et ${regroupements.length} regroupement(s) appliqués, inscrits au journal.`);
+        majApres(await api("POST", `/api/projets/${S.projet.slug}/agents/apurement/appliquer`, { recodages, regroupements, nettoyage }),
+          `${recodages.length + regroupements.length + nettoyage.length} proposition(s) appliquée(s), inscrites au journal.`);
       } catch (err) { toast(err.message, "erreur"); }
     });
   };

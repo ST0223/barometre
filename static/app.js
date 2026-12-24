@@ -699,7 +699,7 @@ function ongletRestitution(p) {
 const AGENT_ETAPE = {
   questionnaire: ["parametres", "questionnaire", "L'agent relit les questions et propose formulations, réponses et consignes"],
   echantillonnage: ["parametres", "echantillonnage", "L'agent propose les poids des pays, des profils et des secteurs, le rendement et les réserves"],
-  collecte: ["apurement", "apurement", "L'agent propose le recodage des « Autre » et le regroupement des collecteurs"],
+  collecte: ["apurement", "apurement", "L'agent nettoie la base : « Autre », collecteurs, doublons, valeurs inhabituelles, incohérences"],
 };
 
 function panneauEtape(cle) {
@@ -2252,7 +2252,7 @@ async function ongletApurement(z, e) {
     <div class="bandeau info">${ico("info")}<div>Les corrections ne modifient jamais les réponses reçues : elles sont rejouées à chaque lecture et tracées dans un journal.
       Une fois l'apurement terminé, <b>figez la base finale</b> : le rapport et la restitution s'appuient sur elle, même si de nouvelles réponses arrivent ensuite.</div></div>
     ${fig && sy.nouvelles ? `<div class="bandeau alerte">${ico("alert")}<div><b>${sy.nouvelles} nouvelle(s) réponse(s)</b> reçue(s) depuis le gel du ${heureFr(fig.date)} : elles ne figurent pas dans la base finale. Mettez la base figée à jour si elles doivent compter.</div></div>` : ""}
-    ${fig ? "" : blocAgent("apurement", "Agent d'apurement", "Propose le recodage des « Autre (préciser) » et le regroupement des noms d'un même collecteur ; vous cochez ce que vous appliquez.", "Proposer")}
+    ${fig ? "" : blocAgent("apurement", "Agent d'apurement", "Nettoie la base : recodage des « Autre (préciser) », noms d'un même collecteur, doublons, valeurs inhabituelles, incohérences et questionnaires incomplets ; vous cochez ce que vous appliquez.", "Proposer")}
     <div class="kpis-tb" style="grid-template-columns:repeat(4,1fr)">
       ${[["Corrections", sy.corrections, "valeurs modifiées"], ["Réponses écartées", sy.exclusions, "doublons, incohérences"],
          ["« Autre » recodés", sy.recodages, aTraiter ? `${aTraiter} ${aTraiter > 1 ? "textes" : "texte"} à traiter` : totalAutres ? "tous traités" : "aucun texte saisi"],
