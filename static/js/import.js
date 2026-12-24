@@ -1,4 +1,4 @@
-/* Lancer une étude à partir d'une note de cadrage déjà rédigée (Word), avec ou sans son questionnaire */
+/* Lancer une étude à partir d'une note de cadrage déjà rédigée (Word) ; le questionnaire s'importe ensuite à l'étape Questionnaire */
 "use strict";
 
 function vueImport(app) {
@@ -7,8 +7,8 @@ function vueImport(app) {
   <section class="import">
     <span class="sur" data-reveal="haut">Nouvelle étude</span>
     <h1 class="titre-section-l" data-reveal="haut" data-delai="60">Importer une note de cadrage</h1>
-    <p class="aide-l" data-reveal="haut" data-delai="120">La note est lue, vous vérifiez ce qui a été compris, puis l'étude est créée. Joignez le questionnaire s'il est déjà rédigé :
-      ses questions, leurs codes et leurs conditions sont repris tels quels. Les documents d'origine restent disponibles dans l'étude.</p>
+    <p class="aide-l" data-reveal="haut" data-delai="120">La note est lue, vous vérifiez ce qui a été compris, puis l'étude est créée. Le formulaire Kobo du questionnaire s'importe ensuite
+      à l'étape Questionnaire. La note d'origine reste disponible dans l'étude.</p>
     <div id="import-zone"></div>
   </section>`;
   A.reveler(app);
@@ -26,14 +26,13 @@ function depotImport() {
     </label>`;
   z.innerHTML = `
     <div class="carte"><div class="carte-corps">
-      <div class="depots">
+      <div class="depots" style="grid-template-columns:1fr">
         ${fichier("imp-note", "Note de cadrage", "Document Word (.docx) déjà rédigé et validé", true)}
-        ${fichier("imp-quest", "Questionnaire", "Document Word (.docx) : format technique (N°, Variable, Question, Modalités…) ou terrain (Code, Question, Consigne, Réponses), ou formulaire XLSForm Kobo (.xlsx) repris tel quel", false, ".docx,.xlsx,.xls")}
       </div>
       <div class="pied-form"><a class="btn" href="#/nouveau">Saisir la fiche à la place</a>
-        <button class="btn btn-primaire" id="imp-analyser">${ico("eye")} Analyser les documents</button></div>
+        <button class="btn btn-primaire" id="imp-analyser">${ico("eye")} Analyser la note</button></div>
     </div></div>`;
-  ["imp-note", "imp-quest"].forEach((id) => {
+  ["imp-note"].forEach((id) => {
     $("#" + id).onchange = (ev) => {
       const f = ev.target.files[0];
       $(`#${id}-nom`).innerHTML = f ? `<b>${esc(f.name)}</b>` : "";
@@ -45,8 +44,6 @@ function depotImport() {
     if (!note) return toast("Choisissez d'abord la note de cadrage (Word).", "erreur");
     const form = new FormData();
     form.append("note", note);
-    const q = $("#imp-quest").files[0];
-    if (q) form.append("questionnaire", q);
     verifImport(await api("POST", "/api/import/analyser", undefined, form));
   });
 }
@@ -90,7 +87,7 @@ function verifImport(r) {
       <div class="carte-corps">
         ${formFiche(p.fiche)}
         <label class="bascule" style="margin-top:14px"><input type="checkbox" id="imp-valider" checked> La note est déjà validée : la valider dans la plateforme et générer le questionnaire</label>
-        <div class="pied-form"><button class="btn" id="imp-retour">${ico("back")} Changer de documents</button>
+        <div class="pied-form"><button class="btn" id="imp-retour">${ico("back")} Changer de note</button>
           <button class="btn btn-primaire" id="imp-creer">${ico("play")} Créer l'étude</button></div>
       </div></div>`;
   A.reveler(z);

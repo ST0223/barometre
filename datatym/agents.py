@@ -47,7 +47,7 @@ uniquement avec le JSON demandé."""
 
 LISTE = [
     {"cle": "cadrage", "nom": "Agent de cadrage", "ou": "Lancer une étude › Importer une note de cadrage",
-     "role": "Lit la note de cadrage Word (et le questionnaire joint) et remplit la fiche de l'étude : thème, objectif, "
+     "role": "Lit la note de cadrage Word et remplit la fiche de l'étude : thème, objectif, "
              "cible, pays, secteurs, taille, durée, commanditaire. Il distingue ce qu'il a lu dans la note de ce qu'il "
              "propose lui-même, et complète le contexte et les objectifs quand la lecture automatique ne les trouve pas. "
              "Tous les champs restent modifiables avant de créer l'étude."},
