@@ -6,7 +6,7 @@ from .. import budget, equipe
 from ..banque import decouper, du_barometre, nom_barometre, poids_profil, slug, sont_des_pays
 from ..charte import liste, p, section, tableau, chiffres
 from ..config import auteur_fichiers, charger_parametres
-from ..outils import aujourdhui, date_courte, date_fr, debut_collecte, fcfa, fmt_marge, jours_collecte, nombre, pct, repartir
+from ..outils import NOTE_MARGE, aujourdhui, date_courte, date_fr, debut_collecte, fcfa, fmt_marge, jours_collecte, nombre, pct, repartir
 
 DOCS = {
     # le budget de collecte fait partie de la note d'échantillonnage (document interne) ; plus d'annonce séparée :
@@ -280,10 +280,11 @@ def construire_docs(projet, data, quest):
         ], source="auto"),
         section("quotas", "2. Quotas par zone et par profil", [
             tableau([Z] + [lib[c] for c in codes] + ["Total"], lignes_quotas, f"Quotas {Z.lower()} × profil"),
-            tableau(["Niveau de lecture", "Effectif", "Marge d'erreur (IC 95 %)"],
+            tableau(["Niveau de lecture", "Effectif", "Marge indicative (95 %)"],
                     [["Global", str(n), fmt_marge(n)]] + [[f"{Z} : {z}", str(t), fmt_marge(t)] for z, t in data["tot_zone"].items()]
                     + [[f"Profil : {lib[c]}", str(sum(q[(z, c)] for z in data['zones'])), fmt_marge(sum(q[(z, c)] for z in data['zones']))] for c in codes],
-                    "Précision attendue"),
+                    "Précision attendue (ordre de grandeur)"),
+            p(NOTE_MARGE, "note"),
         ], source="auto"),
         section("repartition", "3. Répartition par enquêteur", [
             p(("Les enquêteurs sont ceux de la liste transmise par les ressources humaines, affectés à leur pays de résidence. "

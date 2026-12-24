@@ -5,7 +5,7 @@ from .. import budget, llm
 from ..banque import (avec_kobo, avec_questionpro, noms_outils, DOMAINES, ESPACE_DU_PAYS, TYPES, decouper, slug, definition_auto, indicateurs_par_defaut, poids_profil, profils_concernes,
                       profils_depuis_cible, resume_champ, sont_des_pays)
 from ..charte import liste, p, section, tableau, chiffres
-from ..outils import date_fr, debut_collecte, fcfa, fmt_marge, nombre, repartir, aujourdhui
+from ..outils import NOTE_MARGE, date_fr, debut_collecte, fcfa, fmt_marge, nombre, repartir, aujourdhui
 
 DOCS = {"note_cadrage": ("NoteCadrage", "Note de cadrage")}
 
@@ -271,7 +271,7 @@ def construire_docs(projet, data):
                 "**Traitement sous contrôle humain :** nettoyage, calcul des indicateurs et rédaction sont vérifiés par un analyste ; "
                 "chaque correction est consignée dans un journal.",
             ]),
-            p(f"**À retenir :** l'échantillon n'est pas probabiliste. Les marges d'erreur sont donc indicatives : {marges}. "
+            p(f"**À retenir :** l'échantillon n'est pas probabiliste. Les marges d'erreur ne sont qu'un ordre de grandeur, calculé comme pour un tirage aléatoire : {marges}. "
               "Elles sont publiées avec chaque résultat.", "encadre"),
         ],
         "livrables": [
@@ -365,7 +365,8 @@ def construire_docs(projet, data):
             _sous_titre("{n}.3 Critères d'éligibilité"),
             liste(eligibilite),
             _sous_titre("{n}.4 Précision attendue"),
-            tableau(["Niveau de lecture", "Effectif", "Marge d'erreur (IC 95 %)"], precision, "Précision statistique attendue", [3, 0.8, 1.2]),
+            tableau(["Niveau de lecture", "Effectif", "Marge indicative (95 %)"], precision, "Précision attendue (ordre de grandeur)", [3, 0.8, 1.2]),
+            p(NOTE_MARGE, "note"),
         ], "auto"),
         ("principes", "Principes méthodologiques", defaut["principes"], None),
         ("indicateurs", "Indicateurs et questionnaire", [

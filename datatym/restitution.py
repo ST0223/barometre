@@ -111,7 +111,7 @@ def pptx(chemin, projet, c=None):
     k.soustitre(s, _court(c["fiche"].get("objectif") or "", 210))
     tuiles = [(str(c["n"]), "répondants" + (" validés" if an.get("controle", True) else "")),
               (str(len(c["zones"])), "pays" if c["pays"] else "zones"),
-              (fmt_marge(c["n"]).replace(" pts", ""), "points de marge d'erreur"),
+              (fmt_marge(c["n"]).replace(" pts", ""), "points de marge indicative"),
               (str(len(c["res"])), "indicateurs mesurés")]
     for i, (v, l) in enumerate(tuiles):
         xx = 0.6 + i * 3.08
@@ -203,7 +203,7 @@ def pptx(chemin, projet, c=None):
     k.texte(s, 0.6, 1.95, 5.9, 4.4, [
         f"•  Enquête quantitative par questionnaire ; cible : {c['fiche']['cible']}.",
         f"•  {c['n']} répondants, échantillon par quotas (zone × profil).",
-        f"•  Marge d'erreur indicative sur l'ensemble : {fmt_marge(c['n'])} (IC à 95 %).",
+        f"•  Précision indicative sur l'ensemble : {fmt_marge(c['n'])}, calculée comme pour un tirage aléatoire : un échantillon par quotas n'a pas de marge d'erreur au sens strict.",
         "•  Aucun résultat publié pour un groupe de moins de 30 répondants.",
     ] + ([f"•  Collecte {c['collecte']}."] if c["collecte"] else []), 13, couleur=TEXTE, interligne=8)
     k.texte(s, 6.9, 1.45, 5.8, 0.4, "Limites", 18, True, MARINE)

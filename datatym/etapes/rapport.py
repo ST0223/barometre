@@ -8,7 +8,7 @@ import pandas as pd  # noqa: E402
 from .. import llm  # noqa: E402
 from ..banque import NSP_CODE, TYPES, du_barometre, slug, sont_des_pays  # noqa: E402
 from ..charte import chiffres, image, liste, p, section, tableau  # noqa: E402
-from ..outils import aujourdhui, en_nombre, fmt_marge, nombre, pct, solde_txt  # noqa: E402
+from ..outils import NOTE_MARGE, aujourdhui, en_nombre, fmt_marge, nombre, pct, solde_txt  # noqa: E402
 from ..secteurs import regroupement  # noqa: E402
 from ..store import dossier  # noqa: E402
 from .collecte import _norm, code_de_zone, indice_entreprises, lire, valides, variables_cles  # noqa: E402
@@ -563,17 +563,17 @@ def construire_docs(projet, data, ech):
         section("repondants", "I. Qui sont les répondants", [
             p(f"L'analyse porte sur {n} {base}, sur {an['n_brut']} formulaires reçus"
               + (" (refus, hors-cible et entretiens trop rapides exclus)." if an.get("controle", True) else " (seuls les refus de participer sont exclus).")),
-            tableau(["Fonction", "Effectif", "Part", "Marge d'erreur"],
+            tableau(["Fonction", "Effectif", "Part", "Marge indicative"],
                     [[lp[c], v, pct(100 * v / n if n else 0), fmt_marge(v)] for c, v in an["effectifs_profil"].items()], "Répartition par fonction"),
-            tableau([Z, "Effectif", "Part", "Marge d'erreur"],
+            tableau([Z, "Effectif", "Part", "Marge indicative"],
                     [[lz[c], v, pct(100 * v / n if n else 0), fmt_marge(v)] for c, v in sorted(an["effectifs_zone"].items(), key=lambda t: -t[1])],
                     f"Répartition par {Z.lower()}"),
-        ] + ([tableau(["Secteur", "Effectif", "Part", "Marge d'erreur"],
+        ] + ([tableau(["Secteur", "Effectif", "Part", "Marge indicative"],
                       [[an["lib_secteur"][c], v, pct(100 * v / n if n else 0), fmt_marge(v)] for c, v in sorted(an["effectifs_secteur"].items(), key=lambda t: -t[1])],
                       "Répartition par secteur")] if an.get("effectifs_secteur") else [])
-          + ([tableau(["Grand domaine", "Effectif", "Part", "Marge d'erreur"],
+          + ([tableau(["Grand domaine", "Effectif", "Part", "Marge indicative"],
                       [[an["lib_domaine"][c], v, pct(100 * v / n if n else 0), fmt_marge(v)] for c, v in sorted(an["effectifs_domaine"].items(), key=lambda t: -t[1])],
-                      "Répartition par grand domaine")] if an.get("effectifs_domaine") else []), source="auto"),
+                      "Répartition par grand domaine")] if an.get("effectifs_domaine") else []) + [p(NOTE_MARGE, "note")], source="auto"),
     ]
     chap = 1
     if x:
@@ -649,7 +649,8 @@ def construire_docs(projet, data, ech):
         section("enseignements", f"{ROMAINS[chap]}. Enseignements", [liste(data.get("enseignements", []))]),
         section("methode", "Annexe : méthode et limites", [
             p(f"Enquête quantitative par questionnaire, échantillonnage non probabiliste par quotas (zone × profil), {n} {base} "
-              f"collectés auprès de {fiche['cible']}. Marge d'erreur indicative sur l'ensemble : {fmt_marge(n)} (intervalle de confiance à 95 %, cas le plus défavorable)."),
+              f"collectés auprès de {fiche['cible']}. Précision indicative sur l'ensemble : {fmt_marge(n)}, calculée comme pour un tirage aléatoire (95 %, cas le plus défavorable) ; "
+              "un échantillon par quotas n'a pas de marge d'erreur au sens strict, ce chiffre n'est qu'un ordre de grandeur."),
         ], source="auto"),
         section("conclusion", "Conclusion", [p(data.get("conclusion", ""))]),
     ]

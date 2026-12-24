@@ -486,7 +486,7 @@ async function blocDeroulement() {
         <div style="font-size:13px;line-height:1.7">${s.rendement} questionnaires / enquêteur / jour<br>${s.enqueteurs} enquêteurs + ${s.reserves} réserves<br>${fc(s.par_questionnaire)} par questionnaire<br>Rapport le ${dt(s.rapport)}</div>
       </div>`).join("")}</div>
     <div class="lib" style="margin:22px 0 8px">Et si l'on changeait la taille de l'échantillon ?</div>
-    <div class="grille-tab"><table><thead><tr><th>Répondants</th><th>Coût probable</th><th>Enquêteurs</th><th>Marge d'erreur globale</th><th>Marge par ${zone}</th></tr></thead><tbody>
+    <div class="grille-tab"><table><thead><tr><th>Répondants</th><th>Coût probable</th><th>Enquêteurs</th><th title="Calculée comme pour un tirage aléatoire : ordre de grandeur, l'échantillon par quotas n'a pas de marge d'erreur au sens strict">Marge indicative globale</th><th>Marge indicative par ${zone}</th></tr></thead><tbody>
       ${d.options.map((o) => `<tr style="${o.retenue ? "font-weight:700" : ""}"><td>${o.taille}${o.retenue ? " (retenu)" : ""}</td><td>${fc(o.total)}</td><td>${o.enqueteurs}</td><td>${esc(o.marge)}</td><td>${esc(o.marge_zone)} <span class="aide">(${o.par_zone} rép.)</span></td></tr>`).join("")}
     </tbody></table></div>
     <div class="grille-2" style="margin-top:22px;align-items:start">

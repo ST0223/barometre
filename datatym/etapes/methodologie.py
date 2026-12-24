@@ -95,7 +95,7 @@ def construire_docs(projet, data, cadrage, quest, ech):
         tableau(["Profil", f"Par {mot} (moyenne)", "Total", "Poids"],
                 [[lib[c], nombre(v // nz, 0), nombre(v, 0), nombre(poids_prof.get(c, 1), 0) if float(poids_prof.get(c, 1)).is_integer() else nombre(poids_prof.get(c, 1), 1)]
                  for c, v in tot_prof.items()] + [["Total", nombre(n // nz, 0), nombre(n, 0), ""]], "Allocation de l'échantillon", [2.6, 1, 0.8, 0.6]),
-        tableau([Z, "Effectif", "Marge d'erreur (IC 95 %)"],
+        tableau([Z, "Effectif", "Marge indicative (95 %)"],
                 [[z, nombre(t, 0), fmt_marge(t)] for z, t in ech["tot_zone"].items()], f"Effectifs et précision par {mot}"),
     ]
     echantillon = [
@@ -168,9 +168,10 @@ def construire_docs(projet, data, cadrage, quest, ech):
         if len(zones) > 1 and len(tot_prof) > 1 and v // nz:
             lignes_prec.append([f"{lib[c]} d'un même {mot}", nombre(v // nz, 0), fmt_marge(v // nz)])
     precision = [
-        tableau(["Niveau de lecture", "Effectif", "Marge d'erreur (95 %, p = 50 %)"], lignes_prec, "Précision des résultats", [3, 0.8, 1.3]),
-        p("Ces marges supposent un tirage aléatoire simple. L'échantillon étant constitué par quotas, elles sont indicatives ; "
-          "elles sont publiées avec chaque résultat."),
+        tableau(["Niveau de lecture", "Effectif", "Marge indicative (95 %, p = 50 %)"], lignes_prec, "Précision des résultats (ordre de grandeur)", [3, 0.8, 1.3]),
+        p("Ces marges sont calculées comme pour un tirage aléatoire simple. L'échantillon étant constitué par quotas (sondage "
+          "non probabiliste), il n'a pas de marge d'erreur au sens strict : elles ne donnent qu'un ordre de grandeur de la précision, "
+          "présenté comme tel avec les résultats. En dessous de 30 répondants, un résultat se lit comme une tendance et n'est pas publié seul."),
     ]
     ponderation = [p(
         "Aucune pondération n'est appliquée aux résultats : " + ("les " + mot + "s ayant le même poids dans l'échantillon, le résultat d'ensemble "

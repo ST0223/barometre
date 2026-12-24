@@ -120,7 +120,7 @@ def presenter(projet):
         vigilance.append(f"Environ {par_zone} répondants par {Z[:-1] if Z == 'zones' else 'pays'} : les résultats ne seront lisibles qu'au niveau global. "
                          f"Il faut au moins {30 * len(zones)} répondants pour une lecture par {Z[:-1] if Z == 'zones' else 'pays'}.")
     elif len(zones) > 1 and par_zone < 100:
-        vigilance.append(f"Environ {par_zone} répondants par {'pays' if Z == 'pays' else 'zone'} : marge d'erreur de {fmt_marge(par_zone)} par "
+        vigilance.append(f"Environ {par_zone} répondants par {'pays' if Z == 'pays' else 'zone'} : marge indicative de {fmt_marge(par_zone)} par "
                          f"{'pays' if Z == 'pays' else 'zone'}, à présenter comme des tendances.")
     plafond = fiche.get("cout")
     if plafond and est["haut"] > plafond:
@@ -226,7 +226,7 @@ def docx(chemin, projet, d=None):
                 p("La date de fin de collecte est la même dans les trois cas : c'est la taille de l'équipe qui s'adapte au rythme du terrain.", "note"),
             ], source="auto"),
             section("options", "4. Et si l'on changeait la taille de l'échantillon ?", [
-                tableau(["Répondants", "Coût probable", "Enquêteurs", "Marge d'erreur globale", f"Marge par {'pays' if d['Z'] == 'pays' else 'zone'}"],
+                tableau(["Répondants", "Coût probable", "Enquêteurs", "Marge indicative globale", f"Marge indicative par {'pays' if d['Z'] == 'pays' else 'zone'}"],
                         [[f"**{o['taille']}** (retenu)" if o["retenue"] else str(o["taille"]), fcfa(o["total"]), str(o["enqueteurs"]), o["marge"],
                           f"{o['marge_zone']} ({o['par_zone']} répondants)"] for o in d["options"]], "Taille, coût et précision", taille=9.5),
             ], source="auto"),
@@ -307,11 +307,11 @@ def pptx(chemin, projet, d=None):
     # Et si
     s = k.contenu("Et si l'on changeait la taille de l'échantillon ?")
     k.soustitre(s, "Plus de répondants : un coût plus élevé, mais des résultats plus précis, notamment par " + ("pays." if d["Z"] == "pays" else "zone."))
-    k.tableau(s, 0.6, 1.9, 12.1, ["Répondants", "Coût probable", "Enquêteurs", "Marge d'erreur globale", f"Marge par {'pays' if d['Z'] == 'pays' else 'zone'}"],
+    k.tableau(s, 0.6, 1.9, 12.1, ["Répondants", "Coût probable", "Enquêteurs", "Marge indicative globale", f"Marge indicative par {'pays' if d['Z'] == 'pays' else 'zone'}"],
               [[f"{o['taille']}  (retenu)" if o["retenue"] else str(o["taille"]), fcfa(o["total"]), str(o["enqueteurs"]), o["marge"],
                 f"{o['marge_zone']}  ({o['par_zone']} rép.)"] for o in d["options"]], [1.4, 1.8, 1.1, 1.8, 2.2], 15)
-    k.texte(s, 0.6, 5.6, 12.1, 0.8, "Marge d'erreur à 95 % : un résultat de 50 % avec une marge de ± 4 points se situe entre 46 % et 54 %. "
-            "En dessous de 30 répondants, un résultat n'est pas interprétable.", 12, couleur=GRIS, italique=True)
+    k.texte(s, 0.6, 5.6, 12.1, 0.8, "Marge indicative à 95 %, calculée comme pour un tirage aléatoire : un résultat de 50 % à ± 4 points se situe à peu près "
+            "entre 46 % et 54 %. L'échantillon par quotas n'a pas de marge d'erreur au sens strict. En dessous de 30 répondants, un résultat n'est pas interprétable.", 12, couleur=GRIS, italique=True)
 
     # Vigilance et décisions
     s = k.contenu("Points de vigilance et rendez-vous de décision")

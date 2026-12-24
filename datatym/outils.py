@@ -65,6 +65,12 @@ def marge_erreur(n, p=0.5):
     return 1.96 * math.sqrt(p * (1 - p) / n) * 100
 
 
+# un échantillon par quotas n'a pas de marge d'erreur au sens strict : la marge publiée n'est qu'un ordre de grandeur
+NOTE_MARGE = ("Marge indicative : calculée comme pour un tirage aléatoire simple (niveau de confiance de 95 %, cas le plus "
+              "défavorable p = 50 %). L'échantillon étant constitué par quotas, il n'a pas de marge d'erreur au sens strict : "
+              "ce chiffre ne donne qu'un ordre de grandeur de la précision. En dessous de 30 répondants, un résultat n'est pas interprétable.")
+
+
 def fmt_marge(n):
     m = marge_erreur(n)
     if m is None or n < 30:
