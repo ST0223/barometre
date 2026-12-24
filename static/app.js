@@ -695,6 +695,13 @@ function ongletRestitution(p) {
 }
 
 // ------------------------------------------------------------------ panneau d'étape
+// étape → [onglet de l'agent, agent, ce qu'il fait]
+const AGENT_ETAPE = {
+  questionnaire: ["parametres", "questionnaire", "L'agent relit les questions et propose formulations, réponses et consignes"],
+  echantillonnage: ["parametres", "echantillonnage", "L'agent propose les poids des pays, des profils et des secteurs, le rendement et les réserves"],
+  collecte: ["apurement", "apurement", "L'agent propose le recodage des « Autre » et le regroupement des collecteurs"],
+};
+
 function panneauEtape(cle) {
   const p = S.projet;
   const e = p.etapes[cle];
@@ -707,6 +714,10 @@ function panneauEtape(cle) {
   if (st === "a_generer") actions = `<button class="btn btn-primaire" data-act="generer">${ico("play")} Générer</button>`;
   if (st === "obsolete") actions = `<button class="btn btn-primaire" data-act="generer">${ico("refresh")} Mettre à jour</button>`;
   if (st === "brouillon") actions = `<button class="btn" data-act="regenerer" title="Repartir de zéro">${ico("refresh")} Régénérer</button><button class="btn btn-succes" data-act="valider">${ico("check")} Valider</button>`;
+  // agent de l'étape : « Proposition » ouvre l'onglet de l'agent et le lance
+  const ag = AGENT_ETAPE[cle];
+  if (ag && agentActif() && (cle === "collecte" ? genere : st === "brouillon"))
+    actions = `<button class="btn btn-agent" data-proposer="${ag[1]}" data-onglet-agent="${ag[0]}" title="${esc(ag[2])}">${ico("sparkle")} Proposition</button>` + actions;
   if (st === "valide") {
     // étape validée : on peut toujours passer à la suivante (la clôture après le rapport)
     const suiv = ORDRE[ORDRE.indexOf(cle) + 1];
@@ -727,6 +738,14 @@ function panneauEtape(cle) {
     </div>${colonneDroite(genere ? e : null)}</div>`;
   document.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => agir(b, cle, b.dataset.act)));
   document.querySelectorAll("[data-suivant]").forEach((b) => (b.onclick = () => aller(b.dataset.suivant)));
+  document.querySelectorAll("[data-proposer]").forEach((b) => (b.onclick = async () => {
+    if (S.sale && !(await confirmer("Modifications non enregistrées", "Ouvrir la proposition de l'agent sans enregistrer ?", "Continuer", "btn-danger"))) return;
+    S.sale = false; S.travail = null; S.condEd = null; S.docTravail = null;
+    S.onglet = b.dataset.ongletAgent;
+    S.lancerAgent = b.dataset.proposer;
+    history.replaceState(null, "", `#/p/${p.slug}/${cle}/${S.onglet}`);
+    panneauEtape(cle);
+  }));
   document.querySelectorAll("[data-o]").forEach((b) => (b.onclick = async () => {
     if (S.sale && !(await confirmer("Modifications non enregistrées", "Changer d'onglet sans enregistrer ?", "Continuer", "btn-danger"))) return;
     S.sale = false; S.travail = null; S.condEd = null; S.docTravail = null;

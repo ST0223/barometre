@@ -15,7 +15,13 @@ function blocAgent(cle, titre, texte, bouton) {
 /** Appelle l'agent au clic et passe sa proposition à rendu(conteneur, proposition). */
 function lierAgent(z, cle, rendu) {
   const b = z.querySelector(`[data-agent="${cle}"]`);
-  if (!b) return;
+  const demande = S.lancerAgent === cle;  // bouton « Proposition » de l'en-tête de l'étape
+  if (demande) S.lancerAgent = null;
+  if (!b) {
+    if (demande) toast("L'agent n'est pas disponible ici (étape validée ou base figée).", "erreur");
+    return;
+  }
+  if (demande) setTimeout(() => { b.scrollIntoView({ behavior: "smooth", block: "center" }); b.click(); }, 50);
   b.onclick = (ev) => occupe(ev.currentTarget, async () => {
     const c = z.querySelector(`#agent-${cle} .agent-corps`);
     c.innerHTML = `<div class="agent-attente"><div class="chargement"></div><span class="aide">L'agent analyse l'étude : cela peut prendre une minute.</span></div>`;
