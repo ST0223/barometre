@@ -439,7 +439,8 @@ def importer_kobo(projet, serveur, jeton, asset, source=None):
     quest = projet["etapes"]["questionnaire"].get("data") or {}
     brut = dossier_sources(projet) / f"{s['id']}_questionpro.json"
     if resultats and _codes_etrangers(df, quest):
-        contenu = _kobo_json(f"{serveur.rstrip('/')}/api/v2/assets/{asset}/", jeton).get("content", {})
+        contenu = _choix_retires(_kobo_json(f"{serveur.rstrip('/')}/api/v2/assets/{asset}/", jeton).get("content", {}),
+                                 resultats, serveur, asset, jeton)
         reponses, questions = kobo_en_reponses(resultats, contenu)
         df, _, ignorees = convertir_questionpro(reponses, quest)
         s["config"]["conversion"] = "libellés"
@@ -456,6 +457,39 @@ def importer_kobo(projet, serveur, jeton, asset, source=None):
             brut.unlink()
     enregistrer_source(projet, s, _avec_consentement_et_duree(df, quest))
     return len(df), serveur, asset
+
+
+def _choix_retires(contenu, resultats, serveur, asset, jeton):
+    """Formulaire Kobo dont un choix a été retiré depuis (ex. un collecteur enlevé de la liste) : les réponses qui le
+    portent gardent son numéro ; son libellé est repris des versions précédentes du formulaire, lues seulement dans ce cas."""
+    liste_de = {}
+    for it in contenu.get("survey", []):
+        type_ = str(it.get("type") or "")
+        if type_.startswith("select") and (it.get("select_from_list_name") or " " in type_):
+            liste_de[it.get("name") or it.get("$autoname")] = it.get("select_from_list_name") or type_.split()[-1]
+    connus = {(c.get("list_name"), str(c.get("name"))) for c in contenu.get("choices", [])}
+    manque = False
+    for r in resultats:
+        for k, v in r.items():
+            liste = liste_de.get(str(k).split("/")[-1])
+            if liste and v not in (None, "") and any((liste, x) not in connus for x in str(v).split()):
+                manque = True
+                break
+        if manque:
+            break
+    if not manque:
+        return contenu
+    ajouts = []
+    try:
+        for ver in _kobo_json(f"{serveur.rstrip('/')}/api/v2/assets/{asset}/versions/?limit=200", jeton).get("results", []):
+            for c in (ver.get("content") or _kobo_json(ver["url"], jeton).get("content") or {}).get("choices", []):
+                cle = (c.get("list_name"), str(c.get("name")))
+                if cle not in connus:
+                    connus.add(cle)
+                    ajouts.append(c)
+    except Exception:
+        return contenu  # versions illisibles : le numéro reste affiché, la synchronisation se poursuit
+    return {**contenu, "choices": list(contenu.get("choices", [])) + ajouts}
 
 
 def _noms_collecteurs_kobo(s, df, quest, serveur, asset, jeton):
