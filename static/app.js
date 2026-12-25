@@ -1880,6 +1880,10 @@ function ongletImport(z, e) {
   })));
 }
 
+/** Carte « Refus » du tableau de bord : personnes qui n'ont pas accepté de répondre (consentement « non »). */
+const carteRefus = (s) => `<div class="carte kpi"><div class="t">Refus</div><div class="v neg" data-compte="${s.refus || 0}">0</div>
+  <div class="s">${s.brut ? `${nf(100 * (s.refus || 0) / s.brut, 1)} % des questionnaires reçus` : "aucun questionnaire reçu"}</div></div>`;
+
 function ongletTableau(z, e) {
   const s = e.data.stats;
   z.className = "carte-corps";
@@ -1918,17 +1922,19 @@ function ongletTableau(z, e) {
       ${api_ ? (auto ? " · resynchronisation automatique toutes les 5 minutes" : " · mémorisez la clé de chaque source pour la resynchronisation automatique") : ""}
       <button class="btn btn-fantome btn-petit" id="maj-tb">${ico("refresh")} ${api_ ? "Synchroniser maintenant" : "Recalculer"}</button>
       <label class="bascule" style="display:inline-flex;margin-left:6px" title="Activé : questionnaires sans pays, secteur ou fonction rejetés, réponses hors cible et entretiens trop rapides à vérifier"><input type="checkbox" id="tb-qc" ${qc ? "checked" : ""} ${e.statut === "valide" ? "disabled" : ""}> Contrôle qualité</label></div>
-    ${qc && s.valides != null ? `<div class="kpis-tb kpis-5">
+    ${qc && s.valides != null ? `<div class="kpis-tb kpis-6">
       <div class="carte kpi kpi-principal"><div class="t">Questionnaires retenus</div><div class="v"><span data-compte="${s.realise}">0</span><span style="font-size:15px;color:var(--texte-3)"> / ${s.objectif}</span></div>
         <div class="piste-kpi"><i style="width:${Math.min(100, s.taux)}%"></i></div><div class="s">${nf(s.taux, 0)} % de l'objectif · ${((l) => l.length ? l.reduce((t, z) => t + Math.max(z.objectif - z.realise, 0), 0) : Math.max(s.objectif - s.realise, 0))((s.croisement || []).length ? s.croisement : s.par_zone || [])} places à remplir</div></div>
       <div class="carte kpi"><div class="t">Validés</div><div class="v pos" data-compte="${s.valides}">0</div><div class="s">sans anomalie ou validés</div></div>
       <div class="carte kpi"><div class="t">À vérifier</div><div class="v att" data-compte="${s.a_verifier}">0</div><div class="s">comptés, en attente de décision${[s.hors_cible && `${s.hors_cible} autre fonction ou hors seuil`, s.rapides && `${s.rapides} trop rapides`].filter(Boolean).map((x) => ` · ${x}`).join("")}</div></div>
-      <div class="carte kpi"><div class="t">Rejetés</div><div class="v neg" data-compte="${s.rejetes}">0</div><div class="s">non comptés (pays, secteur ou fonction manquant)${s.refus ? ` · ${s.refus} refus` : ""}</div></div>
+      <div class="carte kpi"><div class="t">Rejetés</div><div class="v neg" data-compte="${s.rejetes}">0</div><div class="s">non comptés (pays, secteur ou fonction manquant)</div></div>
+      ${carteRefus(s)}
       <div class="carte kpi"><div class="t">Partiels à finir</div><div class="v" data-compte="${s.partiels || 0}">0</div><div class="s">à reprendre avec le répondant</div></div>
     </div>
-    <div class="aide" style="margin:-4px 0 14px;font-size:12.5px">${s.brut} questionnaires complets reçus · écart au calendrier ${ecart > 0 ? "+" : ""}${ecart} (${s.prevu_a_date} prévus à date)${s.duree_mediane != null ? ` · durée médiane ${nf(s.duree_mediane, 1)} min` : ""}</div>` : `<div class="kpis-tb kpis-5">
-      <div class="carte kpi"><div class="t">Questionnaires reçus</div><div class="v" data-compte="${s.brut}">0</div><div class="s">${[qc && s.hors_cible && `${s.hors_cible} hors cible`, s.refus && `${s.refus} refus`, qc && s.rapides && `${s.rapides} trop rapides`].filter(Boolean).join(" · ") || "tous exploitables"}</div></div>
-      <div class="carte kpi"><div class="t">${qc ? "Questionnaires valides" : "Questionnaires renseignés"}</div><div class="v"><span data-compte="${s.realise}">0</span><span style="font-size:15px;color:var(--texte-3)"> / ${s.objectif}</span></div><div class="s">${nf(s.taux, 1)} % de l'objectif</div></div>
+    <div class="aide" style="margin:-4px 0 14px;font-size:12.5px">${s.brut} questionnaires complets reçus · écart au calendrier ${ecart > 0 ? "+" : ""}${ecart} (${s.prevu_a_date} prévus à date)${s.duree_mediane != null ? ` · durée médiane ${nf(s.duree_mediane, 1)} min` : ""}</div>` : `<div class="kpis-tb kpis-6">
+      <div class="carte kpi"><div class="t">Questionnaires reçus</div><div class="v" data-compte="${s.brut}">0</div><div class="s">${[qc && s.hors_cible && `${s.hors_cible} hors cible`, qc && s.rapides && `${s.rapides} trop rapides`].filter(Boolean).join(" · ") || "tous exploitables"}</div></div>
+      <div class="carte kpi"><div class="t">${qc ? "Questionnaires valides" : "Questionnaires complets renseignés"}</div><div class="v"><span data-compte="${s.realise}">0</span><span style="font-size:15px;color:var(--texte-3)"> / ${s.objectif}</span></div><div class="s">${nf(s.taux, 1)} % de l'objectif</div></div>
+      ${carteRefus(s)}
       <div class="carte kpi"><div class="t">Écart au calendrier</div><div class="v" data-compte="${ecart}" data-prefixe="${ecart > 0 ? "+" : ""}">0</div><div class="s ${ecart >= 0 ? "pos" : "neg"}">${s.prevu_a_date} prévus à date</div></div>
       <div class="carte kpi"><div class="t">Taux de validité</div><div class="v" data-compte="${s.taux_completion}" data-dec="1" data-suffixe=" %">0</div><div class="s">${s.realise} valides sur ${s.brut} reçus</div></div>
       <div class="carte kpi"><div class="t">Durée médiane</div><div class="v" ${s.duree_mediane != null ? `data-compte="${s.duree_mediane}" data-dec="1" data-suffixe=" min"` : ""}>–</div><div class="s">plafond 15 min</div></div>

@@ -391,6 +391,9 @@ select.saisie { padding-right: 28px; }
 .kpis-tb.kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 1200px) { .kpis-tb.kpis-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .kpis-tb.kpis-5 { grid-template-columns: 1fr; } }
+.kpis-tb.kpis-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1400px) { .kpis-tb.kpis-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .kpis-tb.kpis-6 { grid-template-columns: 1fr; } }
 
 /* indicateurs calculés en direct (collecte) */
 .ind-entete { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
