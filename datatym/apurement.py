@@ -405,7 +405,6 @@ def synthese(projet):
 def statuts(projet):
     """Statut de chaque soumission : valide, ou motif pour lequel elle est écartée."""
     from .etapes import collecte
-    from . import rappels
     brut = _base_brute(projet)
     if brut is None:
         return None
@@ -415,7 +414,6 @@ def statuts(projet):
     motifs = pd.Series("", index=df.index)
     ecartees = {c["id"]: c["motif"] for c in actives(projet) if c["var"] == EXCLURE}
     motifs[ids.isin(ecartees)] = ids[ids.isin(ecartees)].map(lambda i: f"Écartée à l'apurement : {ecartees[i]}")
-    motifs[(motifs == "") & ids.isin(rappels.invalides(projet))] = "Entretien non réalisé (rappel de contrôle)"
     cons = df.get("consentement", pd.Series(["oui"] * len(df), index=df.index)).astype(str).str.lower().isin(["oui", "1", "yes"])
     motifs[(motifs == "") & ~cons] = "Refus de participer"
     if projet["etapes"]["collecte"]["data"].get("controle_qualite", True):

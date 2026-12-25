@@ -105,7 +105,7 @@ def _nettoyer_colonnes(df):
 
 
 def avec_identifiants(df):
-    """Chaque soumission a un identifiant (rappels, corrections) ; un fichier importé sans colonne _id reçoit L1, L2…"""
+    """Chaque soumission a un identifiant (corrections d'apurement) ; un fichier importé sans colonne _id reçoit L1, L2…"""
     if "_id" not in df:
         df.insert(0, "_id", "")
     vides = df["_id"].astype(str).str.strip() == ""
@@ -124,10 +124,6 @@ def lire(projet, finale=False, apurer=True):
     if not f.exists():
         return None
     df = avec_identifiants(pd.read_csv(f, dtype=str, keep_default_na=False))
-    # entretiens déclarés non réalisés au rappel de contrôle : retirés de la base (résultats, suivi, paie)
-    faux = {r["id"] for r in (projet["etapes"]["collecte"].get("data") or {}).get("rappels") or [] if r.get("statut") == "non_realise"}
-    if faux:
-        df = df[~df["_id"].astype(str).isin(faux)]
     return apurement.appliquer(projet, df) if apurer else df
 
 
@@ -148,7 +144,7 @@ def chemin_source(projet, sid):
 
 def sources(projet):
     """Sources de la collecte ; une étude d'avant les sources multiples est reprise telle quelle (sa source unique devient
-    la première, ses réponses gardent leur identifiant : corrections d'apurement et rappels restent valables)."""
+    la première, ses réponses gardent leur identifiant : les corrections d'apurement restent valables)."""
     d = projet["etapes"]["collecte"].setdefault("data", {})
     if "sources" not in d:
         d["sources"] = []
@@ -1004,7 +1000,6 @@ def tableau_de_bord(projet, quest, ech):
         "brut": total_brut, "refus": refus, "hors_cible": hors, "rapides": rapides,
         "valides": n_valides, "a_verifier": n - n_valides, "rejetes": max(total_brut - refus - n, 0) if controle else 0,
         "partiels": partiels,
-        "invalides_rappel": sum(1 for r in projet["etapes"]["collecte"]["data"].get("rappels") or [] if r.get("statut") == "non_realise"),
         "taux_completion": round(100 * n / total_brut, 1) if total_brut else 0,
         "duree_mediane": round(med, 1) if med else None,
         "par_enqueteur": par_enq if plan_suivi else [], "par_zone": par_zone, "par_profil": par_profil, "par_secteur": par_secteur,
@@ -1025,8 +1020,6 @@ def generer(projet, precedent=None):
         data["questionpro"] = prec["questionpro"]
     if "controle_qualite" in prec:
         data["controle_qualite"] = prec["controle_qualite"]  # enquête et centre de données : la resynchronisation en dépend
-    if prec.get("rappels"):
-        data["rappels"] = prec["rappels"]  # rappels de contrôle déjà tirés et leurs résultats
     if prec.get("apurement"):
         data["apurement"] = prec["apurement"]  # journal des corrections, recodages, base finale figée
     for k in ("sources", "test"):

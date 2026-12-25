@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import apurement, budget, equipe, formulaires, formation, paiement, pretest, rappels, store, terrain
+from . import apurement, budget, equipe, formulaires, formation, paiement, pretest, store, terrain
 from .banque import avec_kobo, avec_questionpro, decouper, nom_court, profils_depuis_cible, sont_des_pays
 from .charte import rendre_modele
 from .etapes import cadrage, collecte, echantillonnage, methodologie, questionnaire, rapport, suivi
@@ -65,8 +65,6 @@ def vue(projet):
     if v.get("restitution"):
         v["restitution"] = dict(v["restitution"], fichiers=[x for x in v["restitution"].get("fichiers") or []
                                                            if not any(r in x["fichier"] for r in RETIRES)])
-    if (_data(projet, "collecte") or {}).get("rappels") is not None or (_data(projet, "collecte") or {}).get("stats"):
-        v["etapes"]["collecte"]["rappels_synthese"] = rappels.synthese(projet)
     # situation financière estimée à date (onglet Bilan financier), recalculée à chaque affichage
     if (_data(projet, "collecte") or {}).get("stats") and (_data(projet, "echantillonnage") or {}).get("budget"):
         try:
@@ -718,8 +716,6 @@ def historique_texte(projet, archives=()):
         lignes += [f"  - {x['fichier']}  ({x['nom']})" for x in res["fichiers"]]
         lignes.append("")
     lignes += ["PILOTAGE (dossier 4_Pilotage)", "  - Déroulement de l'étude présenté au dirigeant (Word, PowerPoint)"]
-    if (_data(projet, "collecte") or {}).get("rappels"):
-        lignes.append("  - Fiche des rappels de contrôle et leurs résultats (Excel)")
     if (projet.get("pretest") or {}).get("entretiens"):
         lignes.append("  - Rapport de pré-test du questionnaire (Word)")
     lignes.append("")
@@ -751,8 +747,6 @@ def plan_archive(projet):
                 fichiers.append({"zip": f"{dossier_zip}/{f.relative_to(src).as_posix()}", "url": f"{base}/archive/fichier/{rel}"})
     nom = lambda code, ext: store.nom_fichier(projet, code, 1, ext).replace("_v1.", ".")  # noqa: E731
     pilotage = [(nom("Deroulement_Etude", "docx"), "deroulement/docx"), (nom("Deroulement_Etude", "pptx"), "deroulement/pptx")]
-    if (_data(projet, "collecte") or {}).get("rappels"):
-        pilotage.append((nom("Fiche_Rappels", "xlsx"), "rappels.xlsx"))
     if (projet.get("pretest") or {}).get("entretiens"):
         pilotage.append((nom("Rapport_Pretest", "docx"), "pretest/docx"))
     fichiers += [{"zip": f"4_Pilotage/{n}", "url": f"{base}/{u}"} for n, u in pilotage]
@@ -784,14 +778,12 @@ def boucler(projet):
                 if f.is_file() and not (dossier_src == "donnees" and f.suffix != ".csv"):
                     z.write(f, f"{dossier_zip}/{f.relative_to(src).as_posix()}")
                     nb += 1
-        # pilotage : documents produits à la demande (déroulement présenté au dirigeant, fiche des rappels de contrôle)
+        # pilotage : documents produits à la demande (déroulement présenté au dirigeant, pré-test)
         import tempfile
         from . import deroulement
         with tempfile.TemporaryDirectory() as tmp:
             nom = lambda code, ext: store.nom_fichier(projet, code, 1, ext).replace("_v1.", ".")  # noqa: E731
             pilotage = [(nom("Deroulement_Etude", ext), fn) for ext, fn in (("docx", deroulement.docx), ("pptx", deroulement.pptx))]
-            if (_data(projet, "collecte") or {}).get("rappels"):
-                pilotage.append((nom("Fiche_Rappels", "xlsx"), rappels.xlsx))
             if (projet.get("pretest") or {}).get("entretiens"):
                 pilotage.append((nom("Rapport_Pretest", "docx"), pretest.docx))
             for nom_f, fn in pilotage:
