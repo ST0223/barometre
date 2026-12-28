@@ -19,12 +19,6 @@ SECONDES = {"select_one": 13, "select_multiple": 25, "text": 40, "integer": 15, 
 DUREE_MAX = 15
 
 
-def nb_enqueteurs_estime(fiche, rendement=6, marge=0.9):
-    from ..outils import debut_collecte, jours_collecte
-    jours = len(jours_collecte(debut_collecte(fiche), fiche["duree"]))
-    return max(1, math.ceil(fiche["taille"] / (rendement * jours * marge)))
-
-
 def _q(id_, texte, type_, mods=None, **kw):
     q = {"id": id_, "texte": texte, "type": type_, "modalites": mods or [], "profils": None, "obligatoire": True,
          "consigne": "", "indicateur": None, "fixe": False, "modifiee": False}

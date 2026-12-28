@@ -15,10 +15,6 @@ from .config import auteur_fichiers
 from .outils import fcfa, nombre
 
 
-def _n(texte):
-    return " ".join(str(texte or "").lower().split())
-
-
 def calculer(projet):
     ech = projet["etapes"]["echantillonnage"].get("data") or {}
     quest = projet["etapes"]["questionnaire"].get("data") or {}

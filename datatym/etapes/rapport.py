@@ -233,11 +233,11 @@ def graphiques_indice(x, dossier_g):
     """Deux figures : score des piliers (0–100) et répartition des entreprises par niveau."""
     piliers = sorted(x["piliers"], key=lambda p: p["moyenne"] or 0)
     fig, ax = plt.subplots(figsize=(6.4, 0.5 * len(piliers) + 0.9))
-    ax.barh([p["nom"] for p in piliers], [p["moyenne"] or 0 for p in piliers], color=BLEU, height=0.58)
+    ax.barh([pi["nom"] for pi in piliers], [pi["moyenne"] or 0 for pi in piliers], color=BLEU, height=0.58)
     ax.axvline(x["moyenne"], color=ENCRE, lw=1, ls="--")
     ax.text(x["moyenne"] + 1, len(piliers) - 0.45, f"indice {nombre(x['moyenne'], 1)}", color=ENCRE, fontsize=8)
-    for y, p in enumerate(piliers):
-        ax.text((p["moyenne"] or 0) + 1.2, y, nombre(p["moyenne"], 1), va="center", color=ENCRE, fontsize=9, fontweight="bold",
+    for y, pi in enumerate(piliers):
+        ax.text((pi["moyenne"] or 0) + 1.2, y, nombre(pi["moyenne"], 1), va="center", color=ENCRE, fontsize=9, fontweight="bold",
                 bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.5}, zorder=3)
     ax.set_xlim(0, 100)
     ax.set_xlabel("Score moyen sur 100")

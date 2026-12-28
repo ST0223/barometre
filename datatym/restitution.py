@@ -4,12 +4,10 @@ infographie pour les réseaux et communiqué de presse. Produits à la clôture,
 import re
 import textwrap
 from datetime import date
-from pathlib import Path
 
-from .banque import du_barometre, nom_barometre, sont_des_pays
-from .charte import chiffres, liste, p, rendre_modele, section, tableau
-from .config import STATIC_DIR, auteur_fichiers, charger_parametres
-from .outils import MOIS, aujourdhui, date_fr, fmt_marge, nombre, pct
+from .banque import nom_barometre, sont_des_pays
+from .config import STATIC_DIR, auteur_fichiers
+from .outils import MOIS, date_fr, fmt_marge, nombre, pct
 from .store import dossier, maintenant, nom_fichier
 
 SUPPORTS = [
@@ -96,9 +94,9 @@ def _image(deck, s, chemin, x, y, w_max, h_max):
 
 
 def pptx(chemin, projet, c=None):
-    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+    from pptx.enum.text import MSO_ANCHOR
 
-    from .formation import BLEU, BLEU_PALE, CLAIR, GRIS, JAUNE, MARINE, OR, TEXTE, Deck
+    from .formation import BLEU, CLAIR, JAUNE, MARINE, OR, TEXTE, Deck
     c = c or _contexte(projet)
     R, an, x = c["R"], c["an"], c["x"]
     k = Deck(f"{c['titre']} · Restitution des résultats")

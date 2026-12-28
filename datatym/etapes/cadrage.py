@@ -2,16 +2,16 @@
 from datetime import timedelta
 
 from .. import budget, llm
-from ..banque import (avec_kobo, avec_questionpro, noms_outils, DOMAINES, ESPACE_DU_PAYS, TYPES, decouper, slug, definition_auto, indicateurs_par_defaut, poids_profil, profils_concernes,
-                      profils_depuis_cible, resume_champ, sont_des_pays)
-from ..charte import liste, p, section, tableau, chiffres
+from ..banque import (avec_kobo, avec_questionpro, noms_outils, ESPACE_DU_PAYS, TYPES, decouper, slug, definition_auto, indicateurs_par_defaut, poids_profil, profils_concernes,
+                      profils_depuis_cible, sont_des_pays)
+from ..charte import liste, p, section, tableau
 from ..outils import NOTE_MARGE, date_fr, debut_collecte, fcfa, fmt_marge, nombre, repartir, aujourdhui
 
 DOCS = {"note_cadrage": ("NoteCadrage", "Note de cadrage")}
 
 
 def contexte_regles(fiche, dom):
-    theme, objectif = fiche["theme"], fiche["objectif"]
+    theme = fiche["theme"]
     zones = ", ".join(decouper(fiche["zones"]))
     return [
         f"Datatym lance un baromètre consacré au thème suivant : **{theme}**. L'étude porte sur {zones}"
@@ -367,7 +367,7 @@ def construire_docs(projet, data):
         ("perimetre", "Périmètre et cible", [
             _sous_titre(f"{{n}}.1 {'Pays' if pays else 'Zones d’enquête'}"),
             tableau(["Zone" if pays else "Ensemble", "Pays" if pays else "Zones", "Répondants"],
-                    _champ_par_espace(zones, par_zone) if pays else [["Champ", ", ".join(zones), nombre(n, 0)]], f"Champ géographique"),
+                    _champ_par_espace(zones, par_zone) if pays else [["Champ", ", ".join(zones), nombre(n, 0)]], "Champ géographique"),
             _sous_titre("{n}.2 Population cible et effectifs"),
             tableau(["Profil", "Niveau", f"Par {mot} (moyenne)" if len(zones) > 1 else "Effectif", "Total"],
                     [[p_["libelle"], "Direction" if p_["niveau"] == "direction" else "Opérationnel",

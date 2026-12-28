@@ -10,12 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 from ..banque import NSP_CODE, code_zone, slug
-from ..outils import repartir
 from ..secteurs import objectifs_egaux
 from ..store import dossier
-
-COLONNES_SYSTEME = {"start", "end", "today", "_submission_time", "duree_minutes", "enqueteur", "consentement", "_id", "_uuid"}
-
 
 def chemin_donnees(projet):
     return dossier(projet["slug"]) / "donnees" / "collecte.csv"

@@ -3,9 +3,9 @@ import math
 from datetime import date, timedelta
 
 from .. import budget, equipe
-from ..banque import decouper, du_barometre, nom_barometre, poids_profil, public_organisations, slug, sont_des_pays
+from ..banque import decouper, du_barometre, nom_barometre, poids_profil, public_organisations, sont_des_pays
 from ..charte import liste, p, section, tableau, chiffres
-from ..config import auteur_fichiers, charger_parametres
+from ..config import charger_parametres
 from ..outils import NOTE_MARGE, aujourdhui, date_courte, date_fr, debut_collecte, fcfa, fmt_marge, jours_collecte, nombre, pct, repartir
 
 DOCS = {

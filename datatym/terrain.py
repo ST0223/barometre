@@ -161,7 +161,6 @@ def guide_enqueteur(chemin, projet):
     rappels = int(hyp.get("part_rappels", 10))
     exclusions = [q for q in quest.get("questions_plates") or [] if q.get("exclut")]
     conditionnelles = [q for q in quest.get("questions_plates") or [] if q.get("conditions") or q.get("condition_sur")]
-    Z = "pays" if c["pays"] else "zone"
     secs = [
         section("etude", "1. L'étude en bref", [
             chiffres([{"valeur": str(f["taille"]), "libelle": "questionnaires"}, {"valeur": str(len(ech.get("zones") or [])), "libelle": "pays" if c["pays"] else "zones"},

@@ -15,8 +15,6 @@ if EN_LIGNE:
 STATIC_DIR = BASE_DIR / "static"
 LOGO = STATIC_DIR / "logo_datatym.png"
 LOGO_AGILTYM = STATIC_DIR / "logo_agiltym.png"
-LOGO_AGILTYM_BLANC = STATIC_DIR / "logo_agiltym_blanc.png"
-LOGO_DATATYM_BLANC = STATIC_DIR / "logo_datatym_blanc.png"
 PARAMS_FILE = DONNEES_DIR / "parametres.json"
 
 # Couleurs extraites du logo Datatym

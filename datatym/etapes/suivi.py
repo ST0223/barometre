@@ -47,7 +47,6 @@ def _liste_noms(items, n=3):
 
 def analyser(projet, s):
     """Observations de terrain et recommandations tirées des chiffres de la collecte (aucun texte figé)."""
-    ech = projet["etapes"]["echantillonnage"].get("data") or {}
     quest = projet["etapes"]["questionnaire"].get("data") or {}
     obs, reco = [], []
     en_cours = s["jour_index"] < s["nb_jours"]

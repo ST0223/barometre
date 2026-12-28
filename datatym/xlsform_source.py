@@ -11,7 +11,6 @@ from datetime import datetime
 import openpyxl
 
 TYPES_QUESTION = {"select_one", "select_multiple", "integer", "decimal", "text", "date", "range"}
-TECHNIQUES = {"start", "end", "today", "deviceid", "username", "phonenumber", "audit", "hidden", "calculate", "note"}
 NUM_RE = re.compile(r"^\s*\**\s*([A-Z]{1,2}\d{1,2}[a-z]?(?:_\w+)?)\s*[.)]\s*\**\s*")
 
 

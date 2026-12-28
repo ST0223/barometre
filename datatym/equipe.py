@@ -28,8 +28,6 @@ COLONNES = [
     ("Numéro de paiement", "num_paiement", "Numéro Mobile Money ou compte bancaire, seulement s'il diffère du téléphone (même format '+221…)"),
 ]
 MOYENS_PAIEMENT = ["Orange Money", "Wave", "MTN MoMo", "Moov Money", "Free Money", "Airtel Money", "Virement bancaire"]
-ROLES = {"titulaire": "Titulaire", "reserve": "Réserve"}
-
 INDICATIFS = {
     "senegal": "221", "mauritanie": "222", "mali": "223", "guinee": "224", "cote_d_ivoire": "225", "burkina_faso": "226",
     "niger": "227", "togo": "228", "benin": "229", "ghana": "233", "nigeria": "234", "tchad": "235", "centrafrique": "236",

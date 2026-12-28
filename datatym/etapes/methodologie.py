@@ -4,7 +4,7 @@ import re
 from datetime import date
 
 from .. import deroulement, indice_hc, pretest
-from ..banque import TYPES, avec_kobo, avec_questionpro, du_barometre, noms_outils, outils_collecte, sont_des_pays
+from ..banque import TYPES, avec_kobo, avec_questionpro, noms_outils, outils_collecte, sont_des_pays
 from ..charte import liste, p, section, tableau
 from ..outils import aujourdhui, date_fr, fmt_marge, nombre
 

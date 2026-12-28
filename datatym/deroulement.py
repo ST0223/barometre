@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from . import budget
 from .banque import decouper, nom_barometre, sont_des_pays
 from .charte import chiffres, liste, p, rendre_modele, section, tableau
-from .outils import MOIS, aujourdhui, date_fr, debut_collecte, fcfa, fmt_marge, jours_collecte, nombre
+from .outils import MOIS, aujourdhui, date_fr, debut_collecte, fcfa, fmt_marge, jours_collecte
 from .config import auteur_fichiers
 
 MOIS_COURTS = ["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
@@ -244,7 +244,7 @@ def docx(chemin, projet, d=None):
 def pptx(chemin, projet, d=None):
     from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 
-    from .formation import BLEU, BLEU_PALE, CLAIR, GRIS, JAUNE, MARINE, OR, TEXTE, Deck
+    from .formation import BLEU, CLAIR, GRIS, JAUNE, MARINE, OR, TEXTE, Deck
 
     d = d or presenter(projet)
     fiche = projet["fiche"]

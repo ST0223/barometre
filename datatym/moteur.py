@@ -5,11 +5,11 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import apurement, budget, equipe, formulaires, formation, paiement, pretest, store, terrain
-from .banque import avec_kobo, avec_questionpro, decouper, nom_court, profils_depuis_cible, sont_des_pays
+from . import apurement, budget, formulaires, formation, paiement, pretest, store, terrain
+from .banque import avec_kobo, avec_questionpro, nom_court, profils_depuis_cible
 from .charte import rendre_modele
 from .etapes import cadrage, collecte, echantillonnage, methodologie, questionnaire, rapport, suivi
-from .outils import aujourdhui, nombre, propre
+from .outils import propre
 from .store import CLES, ETAPES
 
 MODULES = {"cadrage": cadrage, "questionnaire": questionnaire, "echantillonnage": echantillonnage,

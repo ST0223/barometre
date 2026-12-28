@@ -17,7 +17,7 @@ import webbrowser
 from pathlib import Path
 from threading import Timer
 
-from flask import Flask, abort, jsonify, redirect, request, send_file, send_from_directory, session
+from flask import Flask, abort, jsonify, redirect, request, send_file, session
 
 from datatym import agents, apurement, budget, deroulement, equipe, importation, llm, moteur, paiement, pretest, restitution, secteurs, store
 from datatym.banque import TYPES
