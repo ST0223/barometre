@@ -145,6 +145,7 @@ async function chargerParams() {
   // état de l'IA : affiché par le bouton de l'assistant, en bas à droite (static/js/assistant.js)
   const fab = $("#ia-fab");
   if (fab) fab.classList.toggle("actif", !!(S.params.ia_active && S.params.cle_definie));
+  document.dispatchEvent(new Event("params-maj"));
 }
 
 function lireRoute() {
@@ -2537,11 +2538,22 @@ function vueParametres(app) {
     toast("Paramètres enregistrés.", "succes");
     vueParametres(app);
   })));
+  // la case s'enregistre dès qu'on la coche : l'assistant et les agents s'activent sans autre clic
+  $("#p-ia").onchange = async () => {
+    try {
+      await api("PUT", "/api/parametres", lire());  // tout le formulaire : une clé collée n'est pas perdue
+      await chargerParams();
+      toast($("#p-ia").checked ? "Rédaction assistée activée." : "Rédaction assistée désactivée.", "succes");
+      vueParametres(app);
+    } catch (err) { toast(err.message, "erreur"); }
+  };
   $("#p-test").onclick = (e) => occupe(e.currentTarget, async () => {
     await api("PUT", "/api/parametres", lire());
     await chargerParams();
     const r = await api("POST", "/api/parametres/tester");
-    $("#p-res").textContent = r.message;
+    const actif = S.params.ia_active && S.params.cle_definie;
+    vueParametres(app);  // badges « Active » / « Actifs » à jour
+    $("#p-res").textContent = r.message + (r.ok && !actif ? " Cochez « Activer la rédaction assistée par l'IA » pour brancher l'assistant et les agents." : "");
     $("#p-res").style.color = r.ok ? "var(--vert)" : "var(--rouge)";
   });
 }

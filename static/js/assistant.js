@@ -77,6 +77,12 @@
     ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); envoyer(ta.value); } };
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && IA.ouvert) basculer(false); });
     window.addEventListener("hashchange", () => { if (IA.ouvert) dessiner(); });
+    // IA activée ou clé changée dans Paramètres : l'état « Non branché » et les anciens messages d'activation disparaissent
+    document.addEventListener("params-maj", () => {
+      fab.classList.toggle("actif", actif());
+      if (actif()) IA.messages = IA.messages.filter((m) => !m.lien);
+      if (IA.ouvert) dessiner();
+    });
   }
 
   function actif() { return !!(S.params && S.params.ia_active && S.params.cle_definie); }
