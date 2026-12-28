@@ -319,6 +319,13 @@ def construire_depuis_xlsform(projet, cadrage, precedentes=None, structure=None)
             ordre[cle] = len(sections)
             sections.append({"lettre": "", "titre": x["section_titre"], "ids": [], "groupe": x["section"]})
         sections[ordre[cle]]["ids"].append(q)
+    # questions placées avant la première section du script (consentement…) : en tête de la première section, comme
+    # dans le formulaire ; sans cela elles prendraient la lettre A et décaleraient toutes les sections du script
+    if len(sections) > 1 and not sections[0]["groupe"]:
+        intro = sections.pop(0)
+        for q in intro["ids"]:
+            q["bloc"] = sections[0]["titre"]
+        sections[0]["ids"] = intro["ids"] + sections[0]["ids"]
     # questions ajoutées dans l'éditeur : à leur place précédente
     for a in anciennes.values():
         if a.get("ajoutee"):
