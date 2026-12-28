@@ -146,11 +146,14 @@ def calculer(projet, quest, params, recrutement=None):
     # Quotas zone × profil
     pz = [params["poids_zones"].get(z, 1) for z in zones]
     pp = [params["poids_profils"].get(pr["code"], 1) for pr in profils]
-    cellules = repartir(n, [a * b for a in pz for b in pp])
+    # total exact de chaque pays d'abord (500 par pays), puis réparti entre les profils de ce pays :
+    # l'arrondi ne déséquilibre pas les pays (plus de 501 / 498)
     quotas = {}
-    for i, z in enumerate(zones):
-        for j, pr in enumerate(profils):
-            quotas[(z, pr["code"])] = cellules[i * len(profils) + j]
+    for i, (z, n_z) in enumerate(zip(zones, repartir(n, pz))):
+        r = i % len(profils) if profils else 0  # à égalité d'arrondi, le profil favorisé change d'un pays à l'autre
+        ordre = profils[r:] + profils[:r]
+        for pr, k in zip(ordre, repartir(n_z, pp[r:] + pp[:r])):
+            quotas[(z, pr["code"])] = k
     tot_zone = {z: sum(quotas[(z, pr["code"])] for pr in profils) for z in zones}
     # objectifs de suivi par secteur, dans chaque pays : le tableau de bord les reprend tels quels
     secteurs = secteurs_plan(quest)
