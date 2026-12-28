@@ -370,6 +370,8 @@ def generer(projet, cle):
             e["data"] = cadrage.normaliser(prec)
         else:
             e["data"] = cadrage.generer(projet)
+        if _poids_de_la_note(projet, e["data"].get("profils")):
+            e["data"] = cadrage.normaliser(e["data"])
         # fourchette figée à la génération : c'est la référence annoncée au dirigeant
         e["data"]["estimation"] = budget.estimer_projet(projet)
     elif cle == "questionnaire":
@@ -580,6 +582,19 @@ def _marquer_aval(projet, cle):
             e["statut"] = "obsolete"
 
 
+def _poids_de_la_note(projet, profils):
+    """Profils encore à parts égales : poids repris des effectifs par profil de la note de cadrage fournie."""
+    if not profils or any("poids" in pr for pr in profils):
+        return 0
+    from . import importation
+    note = store.dossier(projet["slug"]) / "sources" / "note_origine.docx"
+    eff = importation.effectifs_note(note) if note.exists() else []
+    n = importation.poser_poids_profils(profils, eff) if eff else 0
+    if n:
+        store.journaliser(projet, "Répartition par profil reprise de la note : " + ", ".join(f"{lab} {v}" for lab, v in eff) + ".")
+    return n
+
+
 def importer_xlsform(projet, chemin, nom_fichier=""):
     """Formulaire XLSForm fourni (conçu dans Kobo) comme source du questionnaire : indicateurs et profils repris du
     script (codes d'origine), cadrage revalidé, questionnaire régénéré à partir du script."""
@@ -596,6 +611,7 @@ def importer_xlsform(projet, chemin, nom_fichier=""):
     profils_xls = X.profils(source, d.get("profils"))
     if profils_xls:
         d["profils"] = profils_xls
+    _poids_de_la_note(projet, d.get("profils"))
     d.update(xlsform=source, domaine="Importé", redaction="importee", theme_ref=[projet["fiche"]["theme"], projet["fiche"]["objectif"]])
     sources = store.dossier(projet["slug"]) / "sources"
     sources.mkdir(parents=True, exist_ok=True)

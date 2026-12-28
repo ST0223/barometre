@@ -163,6 +163,55 @@ def lire_brief(blocs, theme=""):
 
 
 # ------------------------------------------------------------------ note de cadrage
+def _entier(t):
+    m = re.search(r"\d[\d\s\u202f\u00a0.]*", t or "")
+    v = re.sub(r"[\s\u202f\u00a0.]", "", m.group(0)) if m else ""
+    return int(v) if v else 0
+
+
+def _effectifs_profils(lignes, entete):
+    """Tableau « Profil | … | Par pays | Total » de la note : effectif voulu pour chaque profil (sert de poids)."""
+    if not entete or entete[0] not in ("profil", "profils", "fonction", "cible", "type de repondant"):
+        return []
+    col = next((k for k, e in enumerate(entete) if e.startswith("total")), None)
+    if col is None:
+        col = next((k for k, e in enumerate(entete) if re.search(r"par pays|par zone|effectif|repondants|nombre|taille", e)), None)
+    if col is None:
+        return []
+    res = [[_txt(l[0]), _entier(_txt(l[col]))] for l in lignes[1:] if len(l) > col and _txt(l[0])
+           and not _bas(_txt(l[0])).startswith("total")]
+    res = [r for r in res if r[1] > 0]
+    return res if len(res) >= 2 else []
+
+
+def _mots(t):
+    return {w[:-1] if w.endswith(("s", "x")) and len(w) > 3 else w for w in re.findall(r"[a-z0-9]+", _sans_accents(t)) if len(w) > 2}
+
+
+def poser_poids_profils(profils, effectifs):
+    """Poids des profils d'après les effectifs de la note (« Particuliers 3 500 » → profil « Particulier ») ;
+    renvoie le nombre de profils reconnus. Un profil non reconnu garde son poids."""
+    n = 0
+    for pr in profils or []:
+        cible = _mots(pr.get("libelle", "")) | _mots(pr.get("code", ""))
+        for lab, v in effectifs or []:
+            mots = _mots(lab)
+            if mots and mots <= cible:
+                pr["poids"] = v
+                n += 1
+                break
+    return n
+
+
+def effectifs_note(chemin):
+    """Effectifs par profil lus dans une note de cadrage fournie (vide si absents)."""
+    try:
+        prop, _ = analyser_note(lire(chemin))
+    except Exception:
+        return []
+    return prop.get("effectifs_profils") or []
+
+
 def analyser_note(blocs):
     sections = _sections(blocs)
     tete = sections[0]["blocs"]
@@ -220,6 +269,8 @@ def analyser_note(blocs):
         if b["type"] != "t" or not b["lignes"]:
             continue
         entete = [_sans_accents(_txt(c)) for c in b["lignes"][0]]
+        if not prop.get("effectifs_profils") and (r := _effectifs_profils(b["lignes"], entete)):
+            prop["effectifs_profils"] = r
         for k, e in enumerate(entete):
             valeurs = [_txt(l[k]) for l in b["lignes"][1:] if k < len(l) and _txt(l[k])]
             if e == "pays":
@@ -1178,6 +1229,9 @@ def creer_etude(prop, fiche, chemin_note, chemin_questionnaire=None, valider=Tru
         d["xlsform"] = prop["xlsform"]
         if prop.get("profils_xlsform"):
             d["profils"] = prop["profils_xlsform"]
+    # répartition entre profils voulue par la note (ex. 3 500 / 1 000 / 500) : poids de chaque profil
+    if (eff := prop.get("effectifs_profils")) and poser_poids_profils(d.get("profils"), eff):
+        store.journaliser(p, "Répartition par profil reprise de la note : " + ", ".join(f"{lab} {v}" for lab, v in eff) + ".")
     d["theme_ref"] = [p["fiche"]["theme"], p["fiche"]["objectif"]]
     p["etapes"]["cadrage"]["data"] = cadrage.normaliser(d)
     store.journaliser(p, "Note de cadrage importée" + (" avec son questionnaire" if chemin_questionnaire else "") + ".")

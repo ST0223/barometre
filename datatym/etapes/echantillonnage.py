@@ -257,8 +257,10 @@ def calculer(projet, quest, params, recrutement=None):
 def generer(projet, quest, precedent=None):
     prec = precedent or {}
     params = prec.get("params") or params_defaut(projet, quest)
-    # profils et zones peuvent avoir changé en amont
-    params["poids_profils"] = {pr["code"]: params.get("poids_profils", {}).get(pr["code"], poids_profil(pr)) for pr in quest["profils"]}
+    # profils et zones peuvent avoir changé en amont ; un poids changé au cadrage remplace celui du plan précédent
+    avant, cadre = params.get("poids_cadrage") or {}, {pr["code"]: poids_profil(pr) for pr in quest["profils"]}
+    params["poids_profils"] = {c: (w if avant.get(c, 1.0) != w else params.get("poids_profils", {}).get(c, w)) for c, w in cadre.items()}
+    params["poids_cadrage"] = cadre
     zones = decouper(projet["fiche"]["zones"])
     params["poids_zones"] = {z: params.get("poids_zones", {}).get(z, 1) for z in zones}
     return calculer(projet, quest, params, prec.get("recrutement"))
