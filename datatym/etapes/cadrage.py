@@ -332,7 +332,7 @@ def construire_docs(projet, data):
         ],
     }
 
-    est = data.get("estimation") or budget.estimer_cadrage(fiche)
+    est = data.get("estimation") or budget.estimer_projet(projet, fiche)
     blocs_budget = [
         p(f"Sur la base des paramètres de la fiche et des coûts unitaires de référence de Datatym, le coût de revient du baromètre "
           f"est estimé **entre {fcfa(est['bas'])} et {fcfa(est['haut'])}**, pour une estimation centrale de **{fcfa(est['central'])}**, "

@@ -24,8 +24,24 @@ def disponible():
     return bool(p.get("ia_active") and p.get("anthropic_api_key"))
 
 
+# cause du dernier échec d'appel, pour un message clair à l'écran (clé refusée, crédit épuisé, réseau…)
+derniere_erreur = {"motif": ""}
+
+
+def _motif(exc):
+    texte = str(exc).lower()
+    if "401" in texte or "invalid x-api-key" in texte or "authentication" in texte:
+        return "cle"
+    if "credit" in texte or "billing" in texte or "402" in texte:
+        return "credit"
+    if "429" in texte or "rate" in texte or "overloaded" in texte or "529" in texte:
+        return "charge"
+    return "reseau"
+
+
 def generer_json(consigne, schema, max_tokens=8000, systeme=None, effort="medium"):
     """Renvoie un dict conforme au schéma, ou None si l'IA est indisponible."""
+    derniere_erreur["motif"] = ""
     if not disponible():
         return None
     p = charger_parametres()
@@ -46,6 +62,7 @@ def generer_json(consigne, schema, max_tokens=8000, systeme=None, effort="medium
         return json.loads(texte)
     except Exception as exc:  # repli silencieux sur la rédaction par règles
         log.warning("Rédaction IA indisponible : %s", exc)
+        derniere_erreur["motif"] = _motif(exc)
         return None
 
 

@@ -483,8 +483,17 @@ async function blocDeroulement() {
         <b style="font-size:17px;color:var(--bleu)">${esc(s.nom)}</b>
         <p class="aide" style="font-size:12.5px;min-height:38px">${esc(s.contexte)}</p>
         <div style="font-size:20px;font-weight:700;margin:6px 0">${fc(s.total)}</div>
-        <div style="font-size:13px;line-height:1.7">${s.rendement} questionnaires / enquêteur / jour<br>${s.enqueteurs} enquêteurs + ${s.reserves} réserves<br>${fc(s.par_questionnaire)} par questionnaire<br>Rapport le ${dt(s.rapport)}</div>
+        <div style="font-size:13px;line-height:1.7">${s.rendement} questionnaires / enquêteur / jour<br>${s.enqueteurs} enquêteurs + ${s.reserves} réserves<br>${fc(s.par_questionnaire)} par questionnaire (coût de revient)<br>Rapport le ${dt(s.rapport)}</div>
+        <label class="lib" style="display:block;margin:12px 0 4px;font-size:12px">Prix payé par questionnaire validé (FCFA, facultatif)</label>
+        <input class="saisie petite" type="number" min="0" step="50" data-prix-scen="${s.cle}" value="${(d.prix_saisi || {})[s.cle] ?? ""}" placeholder="${nf(s.prix)}">
+        ${s.dotation ? `<div class="aide" style="font-size:12px;margin-top:4px">+ dotation de ${fc(s.dotation)} par questionnaire</div>` : ""}
       </div>`).join("")}</div>
+    <div class="actions" style="margin-top:12px;align-items:flex-end;flex-wrap:wrap;gap:12px">
+      <div><label class="lib" style="display:block;margin-bottom:4px;font-size:12px">Dotation par questionnaire validé (FCFA, facultatif)</label>
+        <input class="saisie petite" type="number" min="0" step="50" id="dotation-scen" style="width:180px" value="${(d.prix_saisi || {}).dotation ?? ""}" placeholder="${nf((prob || {}).dotation || 0)}"></div>
+      <button class="btn btn-primaire" id="enr-prix-scen">${ico("check")} Recalculer les scénarios</button>
+      <span class="aide" style="font-size:12px;max-width:520px">Vide : montant du budget de l'étude, ou de la grille des Paramètres tant que le plan de collecte n'existe pas. Le prix du scénario probable devient la rémunération du budget de collecte ; la dotation, les postes ajoutés et l'organisation (formation, supervision) du plan de collecte sont repris dans les trois scénarios.</span>
+    </div>
     <div class="lib" style="margin:22px 0 8px">Et si l'on changeait la taille de l'échantillon ?</div>
     <div class="grille-tab"><table><thead><tr><th>Répondants</th><th>Coût probable</th><th>Enquêteurs</th><th title="Calculée comme pour un tirage aléatoire : ordre de grandeur, l'échantillon par quotas n'a pas de marge d'erreur au sens strict">Marge indicative globale</th><th>Marge indicative par ${zone}</th></tr></thead><tbody>
       ${d.options.map((o) => `<tr style="${o.retenue ? "font-weight:700" : ""}"><td>${o.taille}${o.retenue ? " (retenu)" : ""}</td><td>${fc(o.total)}</td><td>${o.enqueteurs}</td><td>${esc(o.marge)}</td><td>${esc(o.marge_zone)} <span class="aide">(${o.par_zone} rép.)</span></td></tr>`).join("")}
@@ -497,6 +506,13 @@ async function blocDeroulement() {
           <div style="min-width:64px;text-align:center;background:var(--marine);color:#fff;border-radius:10px;padding:6px 4px;font-weight:700;line-height:1.2">${new Date(x.date).getDate()}<br><small>${new Date(x.date + "T00:00:00").toLocaleDateString("fr-FR", { month: "short" })}</small></div>
           <div><b>${esc(x.titre)}</b><div class="aide" style="font-size:12.5px">${esc(x.detail)}</div></div></div>`).join("")}</div>
     </div>`;
+  $("#enr-prix-scen").onclick = (ev) => occupe(ev.currentTarget, async () => {
+    const prix = Object.fromEntries([...z.querySelectorAll("[data-prix-scen]")].map((x) => [x.dataset.prixScen, x.value]));
+    prix.dotation = $("#dotation-scen").value;
+    try {
+      majProjet(await api("PUT", `/api/projets/${slug}/prix_questionnaire`, prix), "Scénarios recalculés avec les montants par questionnaire.");
+    } catch (err) { toast(err.message, "erreur"); }
+  });
   A.reveler(z);
 }
 

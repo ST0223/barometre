@@ -117,16 +117,67 @@ def arrondi(x, pas=100000):
     return int(round(x / pas) * pas) if x >= pas else int(round(x))
 
 
-def estimer_cadrage(fiche):
-    """Fourchette d'ordre de grandeur à partir de la seule fiche d'entrée."""
+def _nombre(v):
+    try:
+        return None if v in (None, "") else max(0.0, float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def prix_questionnaire(prix, cle, defaut=None):
+    """Prix unitaire payé à l'enquêteur par questionnaire validé dans un scénario : celui saisi pour l'étude,
+    sinon celui du scénario probable, sinon la grille de l'étude (ou des Paramètres)."""
+    prix = prix or {}
+    for k in (cle, "central"):
+        if _nombre(prix.get(k)) is not None:
+            return _nombre(prix[k])
+    if defaut is not None:
+        return float(defaut)
+    return next(c["valeur"] for c in couts_reference() if c["cle"] == "remu_questionnaire")
+
+
+def grille_scenario(prix, cle="central", couts=None):
+    """Grille d'un scénario : celle de l'étude si son plan de collecte existe (dotation, postes ajoutés ou décochés),
+    sinon celle des Paramètres ; la rémunération et la dotation prennent les montants saisis dans les scénarios."""
+    base = [dict(c) for c in (couts or couts_reference())]
+    remu = next((c["valeur"] for c in base if c["cle"] == "remu_questionnaire"), None)
+    dotation = _nombre((prix or {}).get("dotation"))
+    for c in base:
+        if c["cle"] == "remu_questionnaire":
+            c["valeur"] = prix_questionnaire(prix, cle, remu)
+        elif c["cle"] == "dotation_questionnaire" and dotation is not None:
+            c["valeur"] = dotation
+    return base
+
+
+def couts_avec_prix(prix, cle="central"):
+    """Grille des Paramètres avec les montants par questionnaire saisis pour l'étude (plan de collecte neuf)."""
+    return grille_scenario(prix, cle)
+
+
+def estimer_projet(projet, fiche=None):
+    """Fourchette de l'étude : fiche, montants par questionnaire saisis dans les scénarios et, si le plan de collecte
+    existe déjà, sa grille de coûts et son organisation (formation, supervision)."""
+    params = ((projet.get("etapes") or {}).get("echantillonnage", {}).get("data") or {}).get("params") or {}
+    return estimer_cadrage(fiche or projet["fiche"], projet.get("prix_questionnaire"), params.get("couts"), params.get("hypotheses"))
+
+
+def estimer_cadrage(fiche, prix=None, couts=None, hypotheses=None):
+    """Fourchette d'ordre de grandeur à partir de la fiche d'entrée ; « prix » : montants par questionnaire saisis
+    pour l'étude ({"bas", "central", "haut"} pour la rémunération, « dotation ») ; « couts » et « hypotheses » :
+    grille et organisation du plan de collecte quand il existe."""
     n = int(fiche.get("taille") or 0) or 1
     zones = decouper(fiche.get("zones", "")) or [""]
     jours = len(jours_collecte(debut_collecte(fiche), fiche.get("duree") or 1))
+    organisation = {k: v for k, v in (hypotheses or {}).items() if k in OPTIONS}
     scenarios = []
     for cle, nom, rendement, hyp, texte in SCENARIOS:
         n_enq = max(len(zones), math.ceil(n / (rendement * jours * 0.9)))
-        b = calculer(n, n_enq, jours, len(zones), couts_reference(), hyp)
+        grille = grille_scenario(prix, cle, couts)
+        b = calculer(n, n_enq, jours, len(zones), grille, {**hyp, **organisation})
+        u = {c["cle"]: c["valeur"] for c in grille}
         scenarios.append({"cle": cle, "nom": nom, "hypothese": texte, "nb_enqueteurs": n_enq,
+                          "prix": u.get("remu_questionnaire", 0), "dotation": u.get("dotation_questionnaire", 0),
                           "total": arrondi(b["total"]), "par_questionnaire": arrondi(b["total"] / n, 50)})
     s = {x["cle"]: x for x in scenarios}
     plafond = fiche.get("cout")

@@ -371,7 +371,7 @@ def generer(projet, cle):
         else:
             e["data"] = cadrage.generer(projet)
         # fourchette figée à la génération : c'est la référence annoncée au dirigeant
-        e["data"]["estimation"] = budget.estimer_cadrage(projet["fiche"])
+        e["data"]["estimation"] = budget.estimer_projet(projet)
     elif cle == "questionnaire":
         e["data"] = questionnaire.generer(projet, _data(projet, "cadrage"), prec)
     elif cle == "echantillonnage":
@@ -627,6 +627,48 @@ def maj_fiche(projet, fiche):
                 e["version"] += 1
             e["statut"] = "obsolete"
     store.journaliser(projet, "Fiche d'entrée modifiée : les documents existants sont à mettre à jour.")
+    store.sauver(projet)
+    return projet
+
+
+def maj_prix_questionnaire(projet, prix):
+    """Prix unitaire par questionnaire saisi dans les scénarios (étape Fiche). Il refait la fourchette de coût du
+    cadrage et, si le plan de collecte existe, la rémunération par questionnaire de son budget (scénario probable)."""
+    propres = {}
+    for k in ("bas", "central", "haut", "dotation"):
+        v = str((prix or {}).get(k, "")).replace(" ", "").replace("\u202f", "").replace(",", ".").strip()
+        if v:
+            try:
+                propres[k] = max(0, round(float(v)))
+            except ValueError:
+                raise ValueError("Le prix par questionnaire doit être un nombre (en FCFA).")
+    if propres == (projet.get("prix_questionnaire") or {}):
+        return projet
+    projet["prix_questionnaire"] = propres
+    change = []
+    if projet["etapes"]["cadrage"].get("data") and projet["etapes"]["cadrage"]["statut"] in ("valide", "brouillon"):
+        e = projet["etapes"]["cadrage"]
+        if e["statut"] == "valide":
+            e["version"] += 1
+        e["statut"] = "obsolete"
+        change.append("note de cadrage")
+    ech = projet["etapes"]["echantillonnage"]
+    params = (ech.get("data") or {}).get("params")
+    if params:
+        for c in params.get("couts") or []:
+            if c.get("cle") == "remu_questionnaire" and any(k in propres for k in ("bas", "central", "haut")):
+                c["valeur"] = budget.prix_questionnaire(propres, "central")
+            elif c.get("cle") == "dotation_questionnaire" and "dotation" in propres:
+                c["valeur"] = propres["dotation"]
+        if ech["statut"] in ("valide", "brouillon"):
+            if ech["statut"] == "valide":
+                ech["version"] += 1
+            ech["statut"] = "obsolete"
+        change.append("budget de collecte")
+    fc = lambda x: f"{x:,.0f} FCFA".replace(",", " ")  # noqa: E731
+    texte = " ; ".join([f"{n} {fc(propres[k])}" for k, n in (("bas", "favorable"), ("central", "probable"), ("haut", "difficile")) if k in propres]
+                       + ([f"dotation {fc(propres['dotation'])}"] if "dotation" in propres else [])) or "montants de la grille"
+    store.journaliser(projet, f"Montants par questionnaire des scénarios : {texte}." + (f" À mettre à jour : {', '.join(change)}." if change else ""))
     store.sauver(projet)
     return projet
 

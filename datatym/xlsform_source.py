@@ -73,11 +73,13 @@ def questions(source):
     """Questions du formulaire, dans l'ordre, rattachées à leur section (groupe de premier niveau) et, pour les lignes
     d'une grille, à leur sous-groupe. Les champs techniques (calculs, champs cachés, notes) ne sont pas des questions."""
     toutes, pile = [], []
+    vu_section = False  # une question placée avant toute section (consentement…) relève de l'introduction
     listes_ = listes(source)
     for k, l in enumerate(source["survey"]):
         t, liste = type_et_liste(l)
         if t == "begin_group" or t == "begin_repeat":
             pile.append(l)
+            vu_section = True
             continue
         if t in ("end_group", "end_repeat"):
             pile and pile.pop()
@@ -90,12 +92,12 @@ def questions(source):
         if sous is not None and not num:
             n_sous, t_sous = libelle(sous.get("label", ""))
             num = l["name"].upper() if re.match(r"^[A-Z]\d", l["name"], re.I) else n_sous
-            tete = re.sub(r"\s*\([^)]*\)\s*$", "", t_sous).rstrip(" ?:")
-            texte = f"{tete} — {texte}"
+            tete = re.sub(r"\s*\([^)]*\)\s*$", "", t_sous).rstrip(" ?:").strip()
+            texte = f"{tete} — {texte}" if tete else texte  # sous-groupe sans titre (simple mise en page)
         _, t_section = libelle(section.get("label", "")) if section else ("", "")
         toutes.append({
             "rang": k, "name": l["name"], "type": t, "liste": liste, "num": num or l["name"].upper(), "texte": texte or l["name"],
-            "section": section.get("name", "") if section else "", "section_titre": re.sub(r"^section\s+\w+\s*:\s*", "", t_section, flags=re.I) or (section or {}).get("name", "Questions"),
+            "section": section.get("name", "") if section else "", "section_titre": re.sub(r"^section\s+\w+\s*:\s*", "", t_section, flags=re.I) or (section or {}).get("name", "") or ("Questions" if vu_section else "Introduction"),
             "sous_groupe": sous.get("name", "") if sous is not None else "",
             "modalites": [dict(m) for m in listes_.get(liste, [])],
             "xls": {c: l.get(c, "") for c in ("relevant", "constraint", "constraint_message", "choice_filter", "appearance", "hint",

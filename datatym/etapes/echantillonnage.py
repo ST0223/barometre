@@ -25,7 +25,7 @@ def params_defaut(projet, quest):
         "poids_zones": {z: 1 for z in zones},
         "poids_profils": {pr["code"]: poids_profil(pr) for pr in quest["profils"]},  # poids fixés au cadrage
         "noms_enqueteurs": [], "nb_enqueteurs_force": None,
-        "couts": budget.couts_reference(), "hypotheses": dict(budget.HYPOTHESES_DEFAUT),
+        "couts": budget.couts_avec_prix(projet.get("prix_questionnaire")), "hypotheses": dict(budget.HYPOTHESES_DEFAUT),
     }
 
 
@@ -439,7 +439,7 @@ def doc_budget(projet, data, jours):
     fiche = projet["fiche"]
     b = data["budget"]
     n = b["n"]
-    est = projet["etapes"]["cadrage"]["data"].get("estimation") or budget.estimer_cadrage(fiche)
+    est = projet["etapes"]["cadrage"]["data"].get("estimation") or budget.estimer_projet(projet, fiche)
     h = b["hypotheses"]
     if est["bas"] <= b["total"] <= est["haut"]:
         situe = "dans la fourchette annoncée"

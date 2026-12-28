@@ -203,6 +203,15 @@ def maj_fiche(slug):
     return ok(moteur.maj_fiche(p, fiche))
 
 
+@app.put("/api/projets/<slug>/prix_questionnaire")
+def maj_prix_questionnaire(slug):
+    """Prix unitaire par questionnaire des trois scénarios ; vide = prix des Paramètres."""
+    try:
+        return ok(moteur.maj_prix_questionnaire(_projet(slug), request.get_json(force=True)))
+    except ValueError as exc:
+        return jsonify({"erreur": str(exc)}), 400
+
+
 @app.delete("/api/projets/<slug>")
 def supprimer(slug):
     try:

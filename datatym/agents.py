@@ -83,7 +83,11 @@ def _appeler(consigne, schema, max_tokens=16000):
         raise AgentIndisponible("Agent indisponible : activez la rédaction assistée et renseignez la clé Anthropic dans Paramètres.")
     res = llm.generer_json(consigne, schema, max_tokens=max_tokens, systeme=METHODE)
     if not res:
-        raise AgentIndisponible("L'agent n'a pas pu répondre (connexion ou clé). Réessayez dans un instant.")
+        raise AgentIndisponible({
+            "cle": "La clé Anthropic est refusée (révoquée ou erronée) : saisissez une clé valide dans Paramètres.",
+            "credit": "Le compte Anthropic n'a plus de crédit : rechargez-le, puis relancez l'agent.",
+            "charge": "Le service d'IA est momentanément saturé : réessayez dans une minute.",
+        }.get(llm.derniere_erreur["motif"], "L'agent n'a pas pu répondre (connexion au service d'IA). Réessayez dans un instant."))
     return res
 
 

@@ -69,7 +69,8 @@ def presenter(projet):
     except ValueError:
         depart = today
     depart = min(depart, debut - timedelta(days=2))
-    est = budget.estimer_cadrage(fiche)
+    prix = projet.get("prix_questionnaire") or {}
+    est = budget.estimer_projet(projet)
     hyp_scen = {cle: {**budget.HYPOTHESES_DEFAUT, **h} for cle, _, _, h, _ in budget.SCENARIOS}
 
     # ---------------- calendrier
@@ -99,7 +100,7 @@ def presenter(projet):
             "cle": s["cle"], "nom": nom, "contexte": texte, "hypothese": s["hypothese"],
             "rendement": next(r for c, _, r, _, _ in budget.SCENARIOS if c == s["cle"]),
             "enqueteurs": s["nb_enqueteurs"], "reserves": math.ceil(s["nb_enqueteurs"] * PART_RESERVE / 100),
-            "total": s["total"], "par_questionnaire": s["par_questionnaire"],
+            "total": s["total"], "par_questionnaire": s["par_questionnaire"], "prix": s["prix"], "dotation": s["dotation"],
             "rapport": ouvres(fin, int(h["jours_analyse"])).isoformat(),
         })
 
@@ -107,7 +108,7 @@ def presenter(projet):
     tailles = sorted({max(50, int(round(n * k / 50.0)) * 50) for k in (2 / 3, 1, 4 / 3)} | {n})
     options = []
     for t in tailles:
-        e = budget.estimer_cadrage({**fiche, "taille": t})
+        e = budget.estimer_projet(projet, {**fiche, "taille": t})
         sc = next(x for x in e["scenarios"] if x["cle"] == "central")
         options.append({"taille": t, "retenue": t == n, "total": e["central"], "enqueteurs": sc["nb_enqueteurs"],
                         "marge": fmt_marge(t), "marge_zone": fmt_marge(t // max(len(zones), 1)),
@@ -150,7 +151,7 @@ def presenter(projet):
                    for a, b, c, d in phases],
         "unite": "semaine" if (periodes[0][1] - periodes[0][0]).days == 6 else "mois",
         "periodes": [{"debut": a.isoformat(), "fin": b.isoformat(), "libelle": l, "courante": a <= today <= b} for a, b, l in periodes],
-        "scenarios": scenarios, "options": options, "vigilance": vigilance, "plafond": plafond,
+        "scenarios": scenarios, "prix_saisi": prix, "options": options, "vigilance": vigilance, "plafond": plafond,
         "decisions": [{"date": d.isoformat(), "titre": t, "detail": x} for d, t, x in decisions],
     }
 
