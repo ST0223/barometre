@@ -358,24 +358,24 @@ label.outil .outil-txt { display: flex; flex-direction: column; gap: 2px; }
 .carte-etape { position: relative; overflow: hidden; border-radius: 20px; border-top: 4px solid var(--acc); box-shadow: 0 24px 60px rgba(8, 31, 92, .12); }
 .zone-etape .col-droite .carte { border-radius: 18px; }
 .entete-etape { position: relative; overflow: hidden; }
-.entete-etape .sur { color: var(--acc); }
+.entete-etape .sur { color: var(--acc-txt, var(--acc)); }
 .num-geant { position: absolute; right: 230px; top: -34px; font-family: var(--titre); font-weight: 800; font-size: 150px; line-height: 1; letter-spacing: -.08em; color: var(--acc); opacity: .07; pointer-events: none; }
 .onglets { position: relative; }
-.onglet.actif { color: var(--acc); border-bottom-color: transparent; }
+.onglet.actif { color: var(--acc-txt, var(--acc)); border-bottom-color: transparent; }
 .onglet-curseur { position: absolute; left: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--acc); transition: transform .45s var(--ease), width .45s var(--ease); }
 .contenu-etape { animation: entre .5s var(--ease); }
 .zone-apercu .page { animation: atterrit .8s var(--ease) both; transform-origin: top center; }
 @keyframes atterrit { from { opacity: 0; transform: translateY(40px) rotateX(8deg) scale(.97); } }
 .intro-desc { font-size: 16px; line-height: 1.6; margin-top: 0; max-width: 760px; }
 .produits { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-.produit { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--acc) 7%, #fff); border: 1px solid color-mix(in srgb, var(--acc) 18%, #fff); font-weight: 600; font-size: 13.5px; }
-.produit svg { color: var(--acc); }
+.produit { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--acc) 7%, var(--carte)); border: 1px solid color-mix(in srgb, var(--acc) 18%, var(--carte)); font-weight: 600; font-size: 13.5px; }
+.produit svg { color: var(--acc-txt, var(--acc)); }
 .livrable { animation: entre .5s var(--ease) both; }
 .livrable:nth-child(2) { animation-delay: .05s; } .livrable:nth-child(3) { animation-delay: .1s; } .livrable:nth-child(4) { animation-delay: .15s; } .livrable:nth-child(5) { animation-delay: .2s; } .livrable:nth-child(6) { animation-delay: .25s; }
-.livrable:hover { background: color-mix(in srgb, var(--acc) 5%, #fff); }
+.livrable:hover { background: color-mix(in srgb, var(--acc) 5%, var(--carte)); }
 
 /* voile de génération */
-.voile-gen { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(249, 252, 255, .82); backdrop-filter: blur(6px); animation: entre .3s; }
+.voile-gen { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: color-mix(in srgb, var(--fond) 82%, transparent); backdrop-filter: blur(6px); animation: entre .3s; }
 .voile-gen.sort { opacity: 0; transition: opacity .35s; }
 .vg-scan { position: absolute; left: 0; right: 0; height: 120px; top: -120px; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--acc) 18%, transparent), transparent); animation: scan 1.8s linear infinite; }
 @keyframes scan { to { top: 100%; } }
@@ -520,6 +520,7 @@ label.outil .outil-txt { display: flex; flex-direction: column; gap: 2px; }
 :root[data-theme="sombre"] .tag.ia { background: #2A2150; color: #C4B0FF; }
 :root[data-theme="sombre"] .cl-boucle { background: linear-gradient(135deg, #0F2A24, #10243D); }
 :root[data-theme="sombre"] .carte-q .num, :root[data-theme="sombre"] .choix-doc .btn.actif { background: var(--bleu); border-color: var(--bleu); }
+:root[data-theme="sombre"] [style*="--acc"] { --acc-txt: color-mix(in srgb, var(--acc) 45%, #fff); }
 :root[data-theme="sombre"] .page, :root[data-theme="sombre"] .feuille, :root[data-theme="sombre"] .av-papier, :root[data-theme="sombre"] .vg-feuille { color-scheme: light; --texte: #1B2333; --texte-2: #5B6475; --texte-3: #8A93A5; --encre: #19243E; --encre-a: #081F5C; --marine: #19243E; --bord: #E3E8EF; --bord-2: #D1D9E4; --carte: #FFFFFF; --carte-2: #FAFBFD; --brume: #E7F1FF; --glace: #D0E3FF; --fond: #F4F6FA; color: var(--texte); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="clair"]) { color-scheme: dark;
@@ -546,6 +547,7 @@ label.outil .outil-txt { display: flex; flex-direction: column; gap: 2px; }
   :root:not([data-theme="clair"]) .tag.ia { background: #2A2150; color: #C4B0FF; }
   :root:not([data-theme="clair"]) .cl-boucle { background: linear-gradient(135deg, #0F2A24, #10243D); }
   :root:not([data-theme="clair"]) .carte-q .num, :root:not([data-theme="clair"]) .choix-doc .btn.actif { background: var(--bleu); border-color: var(--bleu); }
+  :root:not([data-theme="clair"]) [style*="--acc"] { --acc-txt: color-mix(in srgb, var(--acc) 45%, #fff); }
   :root:not([data-theme="clair"]) .page, :root:not([data-theme="clair"]) .feuille, :root:not([data-theme="clair"]) .av-papier, :root:not([data-theme="clair"]) .vg-feuille { color-scheme: light; --texte: #1B2333; --texte-2: #5B6475; --texte-3: #8A93A5; --encre: #19243E; --encre-a: #081F5C; --marine: #19243E; --bord: #E3E8EF; --bord-2: #D1D9E4; --carte: #FFFFFF; --carte-2: #FAFBFD; --brume: #E7F1FF; --glace: #D0E3FF; --fond: #F4F6FA; color: var(--texte); }
 }
 :root[data-theme="clair"] { color-scheme: light; }
