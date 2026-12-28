@@ -330,8 +330,12 @@ def import_analyser():
             remplis = {k for k, v in resume["champs"].items() if v.get("valeur") not in (None, "")}
             libs = {"theme": "le thème", "objectif": "l'objectif", "cible": "la cible", "zones": "les pays", "taille": "la taille", "duree": "la durée"}
             notes = [n for n in notes if not any(n == f"La note ne précise pas {libs[k]} de façon reconnaissable : à compléter." for k in remplis if k in libs)]
+            prop["agent_cadrage"] = {"champs": sorted(remplis)}  # noté dans le journal à la création de l'étude
         except agents.AgentIndisponible as exc:
             agent_erreur = str(exc)
+            prop["agent_cadrage"] = {"erreur": agent_erreur}
+    else:
+        prop["agent_cadrage"] = {"erreur": "IA inactive dans Paramètres"}
     (d / "proposition.json").write_text(json.dumps(prop, ensure_ascii=False), encoding="utf-8")
     return jsonify({"id": ident, "proposition": prop, "notes": notes, "agent_erreur": agent_erreur,
                     "fichiers": {"note": note.filename, "questionnaire": quest.filename if avec_q else None}})
@@ -859,22 +863,47 @@ def actualiser(slug):
 def agent_proposer(slug, cle):
     """Proposition d'un agent pour l'étude : rien n'est enregistré, l'écran l'affiche et le chargé d'études décide."""
     p = _projet(slug)
+    if cle not in NOMS_AGENTS:
+        abort(404)
     try:
         if cle == "echantillonnage":
             data = p["etapes"]["echantillonnage"].get("data") or {}
             if not data.get("params"):
                 return jsonify({"erreur": "Générez d'abord le plan d'échantillonnage."}), 400
-            return jsonify(propre(agents.echantillonnage(p, p["etapes"]["questionnaire"]["data"], data)))
-        if cle == "questionnaire":
+            r = propre(agents.echantillonnage(p, p["etapes"]["questionnaire"]["data"], data))
+            bilan = "plan proposé (poids des pays et des profils, rendement, réserves)"
+        elif cle == "questionnaire":
             data = p["etapes"]["questionnaire"].get("data") or {}
             if not data.get("sections"):
                 return jsonify({"erreur": "Générez d'abord le questionnaire."}), 400
-            return jsonify(agents.questionnaire(p, p["etapes"]["cadrage"].get("data") or {}, data))
-        if cle == "apurement":
-            return jsonify(agents.apurement(p))
+            r = agents.questionnaire(p, p["etapes"]["cadrage"].get("data") or {}, data)
+            bilan = f"{len(r.get('revisions') or [])} question(s) à revoir proposée(s)"
+        else:
+            r = agents.apurement(p)
+            bilan = (f"{len(r.get('recodages') or [])} recodage(s), {len(r.get('regroupements') or [])} regroupement(s), "
+                     f"{len(r.get('nettoyage') or [])} action(s) de nettoyage proposés")
     except agents.AgentIndisponible as exc:
+        store.journaliser(p, f"{NOMS_AGENTS[cle]} : pas de proposition ({exc})")
+        store.sauver(p)
         return jsonify({"erreur": str(exc)}), 503
-    abort(404)
+    store.journaliser(p, f"{NOMS_AGENTS[cle]} : {bilan}.")
+    store.sauver(p)
+    return jsonify(r)
+
+
+NOMS_AGENTS = {"echantillonnage": "Agent d'échantillonnage", "questionnaire": "Agent de questionnaire", "apurement": "Agent d'apurement"}
+
+
+@app.post("/api/projets/<slug>/agents/<cle>/repris")
+def agent_repris(slug, cle):
+    """Ce que le chargé d'études a repris d'une proposition (échantillonnage, questionnaire), pour le journal."""
+    if cle not in ("echantillonnage", "questionnaire"):
+        abort(404)
+    p = _projet(slug)
+    detail = str((request.get_json(force=True) or {}).get("detail", ""))[:300].strip()
+    store.journaliser(p, f"{NOMS_AGENTS[cle]} : proposition reprise" + (f" ({detail})" if detail else "") + ".")
+    store.sauver(p)
+    return jsonify({"ok": True})
 
 
 @app.post("/api/projets/<slug>/agents/apurement/appliquer")

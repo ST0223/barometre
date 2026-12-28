@@ -30,6 +30,9 @@ function lierAgent(z, cle, rendu) {
   });
 }
 
+// journal de l'étude : ce qui a été repris d'une proposition (sans bloquer l'écran si l'envoi échoue)
+const noterRepris = (cle, detail) => api("POST", `/api/projets/${S.projet.slug}/agents/${cle}/repris`, { detail }).catch(() => {});
+
 const listeAgent = (titre, l) => (l && l.length ? `<div class="agent-liste"><b>${esc(titre)}</b><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "");
 const ecart = (a, b) => (a === b ? `${esc(String(a))}` : `${esc(String(a))} → <b>${esc(String(b))}</b>`);
 
@@ -58,6 +61,7 @@ function rendreAgentEchantillonnage(z, e) {
       const P = S.travail.params;
       ["poids_zones", "poids_profils", "poids_secteurs", "rendement", "part_reserve"].forEach((k) => { if (r.params[k] !== undefined) P[k] = clone(r.params[k]); });
       S.sale = true;
+      noterRepris("echantillonnage", "poids des pays et des profils, rendement et réserves, à enregistrer");
       editeurEchantillonnage(z, e);
       toast("Paramètres de l'agent repris : vérifiez-les, puis enregistrez pour recalculer les quotas et les documents.", "succes");
     };
@@ -96,6 +100,7 @@ function rendreAgentQuestionnaire(z, e) {
         q.modifiee = true;
       });
       S.sale = true;
+      noterRepris("questionnaire", `${choisies.length} question(s) : ${choisies.map((x) => x.num).join(", ")}`.slice(0, 280));
       rafraichirOnglet("questionnaire");
       toast(`${choisies.length} question(s) reprise(s) : relisez-les, puis enregistrez pour mettre à jour le questionnaire et le formulaire.`, "succes");
     };

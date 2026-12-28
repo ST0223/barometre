@@ -1235,6 +1235,12 @@ def creer_etude(prop, fiche, chemin_note, chemin_questionnaire=None, valider=Tru
     d["theme_ref"] = [p["fiche"]["theme"], p["fiche"]["objectif"]]
     p["etapes"]["cadrage"]["data"] = cadrage.normaliser(d)
     store.journaliser(p, "Note de cadrage importée" + (" avec son questionnaire" if chemin_questionnaire else "") + ".")
+    ag = prop.get("agent_cadrage") or {}
+    if ag.get("erreur"):
+        store.journaliser(p, f"Agent de cadrage : non utilisé ({ag['erreur']}) ; fiche lue par les règles de la plateforme.")
+    elif "champs" in ag:
+        store.journaliser(p, "Agent de cadrage : fiche complétée et vérifiée"
+                          + (f" ({', '.join(ag['champs'])})" if ag["champs"] else "") + ", puis relue avant la création.")
     moteur._apres_maj(p, "cadrage")
     if valider:
         moteur.valider(p, "cadrage")
