@@ -1,8 +1,7 @@
 # Données des études et documents générés (confidentiels)
 projets/
-# Tout ce qui ne sert pas directement à la plateforme : études, ressources, scripts de test (confidentiels)
+# Anciens emplacements des documents (désormais dans ../Etudes, à côté du dépôt)
 Documents/
-# Anciens emplacements (avant regroupement dans Documents/)
 Resources/
 *.pdf
 # Configuration locale (contient la clé API)

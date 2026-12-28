@@ -215,14 +215,8 @@ static/                interface sans dépendance
   js/anim.js           apparitions, compteurs, parallaxe, inclinaison 3D, éclats
   js/etude.js          assistant « Lancer une étude »
 projets/               un dossier par baromètre : projet.json, livrables, versions, données, graphiques
-Documents/             tout ce qui ne sert pas directement à la plateforme, hors Git (confidentiel)
-  etudes/              documents de travail reçus ou rédigés hors plateforme, un dossier par baromètre
-                       (brief, notes, questionnaires, XLSForm, rangés par version)
-  Resources/           documents de référence
-    exemplaires/       modèles fournis par le cabinet (cadrage, questionnaires, XLSForm, formation)
-    rapports-reference/ rapports Gen Z (Côte d'Ivoire, Sénégal) servant de modèle au rapport
-    logos/             logos d'origine Datatym et Agiltym
-    inspirations/      visuels d'inspiration de l'interface
+../Etudes/             à côté du dépôt, hors Git (confidentiel) : un dossier par étude pour les fichiers d'entrée
+                       (note de cadrage, XLSForm Kobo, exports Atmos), _Sauvegardes, _Archives (études retirées), _Captures
   test_barometre/      copie de travail d'un script d'étude
 ```
 
