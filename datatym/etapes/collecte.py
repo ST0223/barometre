@@ -425,6 +425,9 @@ def importer_kobo(projet, serveur, jeton, asset, source=None):
     res = _kobo_json(f"{serveur.rstrip('/')}/api/v2/assets/{asset}/data.json?limit=30000", jeton)
     resultats = res.get("results", [])
     df = pd.DataFrame(resultats).fillna("").astype(str)  # sans fillna, les champs absents deviendraient « nan »
+    if df.empty:
+        # formulaire déployé sans réponse encore (collecte pas commencée) : la source est branchée, sa base est vide
+        df = pd.DataFrame(columns=["_id", "start", "end", "_submission_time"], dtype=str)
     df = _nettoyer_colonnes(df)
     s = source or source_pour(projet, "kobo", identifiant=asset)
     s["config"].update({"serveur": serveur, "asset": asset, "lien": lien or s["config"].get("lien", "")})

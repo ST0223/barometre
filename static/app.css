@@ -88,6 +88,7 @@ input, select, textarea, button { font: inherit; color: inherit; }
 .aide { color: var(--texte-2); font-size: 13px; }
 .vide { text-align: center; padding: 48px 20px; color: var(--texte-2); }
 .vide svg { width: 40px; height: 40px; color: var(--bord-2); margin-bottom: 10px; }
+.vide .btn svg { width: 16px; height: 16px; color: currentColor; margin-bottom: 0; }
 
 /* ---------- accueil ---------- */
 .hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; align-items: center; padding: 34px 38px; border-radius: 18px; background: linear-gradient(135deg, var(--marine) 0%, #22345A 60%, #1B4F86 100%); color: #fff; overflow: hidden; position: relative; }

@@ -1904,6 +1904,27 @@ function ongletTableau(z, e) {
   const s = e.data.stats;
   z.className = "carte-corps";
   if (!s) {
+    const branchees = sourcesApi(e.data).filter((x) => !x.erreur);
+    if (branchees.length && !e.data.test) {
+      // formulaire branché, collecte pas encore commencée : le tableau se remplira dès la première réponse
+      z.innerHTML = `<div class="vide">${ico("chart")}<div><b>${branchees.length > 1 ? `${branchees.length} formulaires branchés` : `Formulaire branché : ${esc(branchees[0].libelle)}`}</b>, aucune réponse pour l'instant.</div>
+        <div class="aide" style="margin-top:6px">${synchroAuto(e.data) ? "Le tableau de bord se remplit dès la première réponse : la plateforme interroge le formulaire toutes les 5 minutes tant que cette page est ouverte." : "Synchronisez quand les premières réponses sont arrivées."}</div><br>
+        <button class="btn btn-primaire" id="sync-vide">${ico("refresh")} Synchroniser maintenant</button></div>`;
+      const tirer = async () => {
+        const r = await api("POST", `/api/projets/${S.projet.slug}/collecte/actualiser`);
+        return { r, recu: !!r.etapes.collecte.data.stats };
+      };
+      $("#sync-vide").onclick = (ev) => occupe(ev.currentTarget, async () => {
+        const { r, recu } = await tirer();
+        if (recu) majProjet(r, "Premières réponses reçues : tableau de bord calculé.");
+        else { S.projet = r; toast("Toujours aucune réponse sur le formulaire."); }
+      });
+      if (synchroAuto(e.data)) A.intervalle(async () => {
+        if (document.hidden || S.sale || S.etape !== "collecte" || S.onglet !== "tableau") return;
+        try { const { r, recu } = await tirer(); if (recu) majProjet(r, "Premières réponses reçues : tableau de bord calculé."); } catch (err) { /* prochain passage */ }
+      }, 5 * 60 * 1000);
+      return;
+    }
     z.innerHTML = `<div class="vide">${ico("chart")}<div>Aucune soumission importée.</div><br><button class="btn btn-primaire" id="vers-import">${ico("upload")} Importer des données</button></div>`;
     $("#vers-import").onclick = () => { S.onglet = "import"; panneauEtape("collecte"); };
     return;

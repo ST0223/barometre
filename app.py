@@ -635,15 +635,32 @@ def importer(slug):
 
 
 # ------------------------------------------------------------------ clés des sources (comptes individuels)
+def _cle_autre_etude(cles, type_):
+    """Clé d'une source du même type dans une autre étude : un seul compte Kobo (ou QuestionPro) pour toutes les études,
+    seul le lien du formulaire change d'une étude à l'autre."""
+    for k, v in cles.items():
+        slug_, _, sid = k.partition("/")
+        if not v:
+            continue
+        try:
+            if any(x["id"] == sid and x["type"] == type_ for x in collecte.sources(store.charger(slug_))):
+                return v
+        except Exception:  # étude supprimée ou illisible
+            continue
+    return ""
+
+
 def _cle_source(slug, s, saisie="", projet=None):
     """Clé de la source : celle saisie, sinon celle mémorisée pour cette source, sinon celle d'une autre source du même
-    type de l'étude (même compte : la clé ne change pas quand seul le lien du formulaire change), sinon la clé générale."""
+    type de l'étude (même compte : la clé ne change pas quand seul le lien du formulaire change), sinon la clé générale,
+    sinon celle d'une autre étude."""
     params = charger_parametres()
     cles = params.get("cles_sources") or {}
     globale = params.get("kobo_jeton" if s["type"] == "kobo" else "questionpro_cle", "")
     voisine = next((cles.get(f"{slug}/{x['id']}") for x in (collecte.sources(projet) if projet else [])
                     if x["type"] == s["type"] and x["id"] != s["id"] and cles.get(f"{slug}/{x['id']}")), "")
-    return (saisie or "").strip() or cles.get(f"{slug}/{s['id']}", "") or voisine or globale
+    return ((saisie or "").strip() or cles.get(f"{slug}/{s['id']}", "") or voisine or globale
+            or _cle_autre_etude(cles, s["type"]))
 
 
 def _memoriser_cle(slug, s, cle):
@@ -880,7 +897,9 @@ def lire_parametres():
     p["anthropic_api_key"] = (cle[:7] + "…" + cle[-4:]) if cle else ""
     p["cle_definie"] = bool(cle)
     # les jetons de collecte ne quittent jamais le serveur : seule leur présence est signalée
-    p["kobo_jeton_defini"], p["questionpro_cle_definie"] = bool(p.pop("kobo_jeton", "")), bool(p.pop("questionpro_cle", ""))
+    cles_src = p.get("cles_sources") or {}
+    p["kobo_jeton_defini"] = bool(p.pop("kobo_jeton", "")) or bool(_cle_autre_etude(cles_src, "kobo"))
+    p["questionpro_cle_definie"] = bool(p.pop("questionpro_cle", "")) or bool(_cle_autre_etude(cles_src, "questionpro"))
     # clés propres aux sources (comptes individuels) : seulement leur présence, par « étude/source »
     p["cles_sources_definies"] = sorted(k for k, v in (p.pop("cles_sources", {}) or {}).items() if v)
     p["couts_unitaires"] = budget.couts_reference()
