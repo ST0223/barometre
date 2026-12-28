@@ -110,10 +110,21 @@ def discuter(messages, contexte=""):
     client = anthropic.Anthropic(api_key=p["anthropic_api_key"])
     args = dict(model=modele, max_tokens=8000, system=systeme, messages=messages, output_config={"effort": "low"})
     try:
-        if modele in _AVEC_REPLI:
+        try:
+            if modele not in _AVEC_REPLI:
+                raise LookupError
             reponse = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **args)
-        else:
-            reponse = client.messages.create(**args)
+        except (LookupError, TypeError, anthropic.BadRequestError, anthropic.NotFoundError) as exc:
+            # repli serveur refusé (option non ouverte au compte, SDK trop ancien) : appel simple, comme le test de Paramètres
+            if not isinstance(exc, LookupError):
+                log.warning("Assistant : repli serveur indisponible (%s), appel simple", exc)
+            try:
+                reponse = client.messages.create(**args)
+            except anthropic.BadRequestError:
+                # dernier recours : sans mise en cache ni réglage d'effort
+                args["system"] = "\n\n".join(b["text"] for b in systeme)
+                args.pop("output_config", None)
+                reponse = client.messages.create(**args)
     except anthropic.AuthenticationError:
         raise RuntimeError("Clé API refusée : vérifier la clé dans Paramètres.")
     except anthropic.RateLimitError:
@@ -121,7 +132,18 @@ def discuter(messages, contexte=""):
     except anthropic.APIConnectionError:
         raise RuntimeError("Pas de connexion à Claude : vérifier Internet.")
     except anthropic.APIStatusError as exc:
-        raise RuntimeError(f"Claude indisponible ({exc.status_code}).")
+        detail = ""
+        try:
+            detail = (exc.body or {}).get("error", {}).get("message", "")
+        except AttributeError:
+            pass
+        log.warning("Assistant indisponible : %s", exc)
+        if exc.status_code in (402,) or "credit" in str(exc).lower():
+            raise RuntimeError("Crédit Anthropic épuisé : recharger le compte (console.anthropic.com → Billing).")
+        raise RuntimeError(f"Claude indisponible ({exc.status_code})" + (f" : {detail}" if detail else "") + ".")
+    except Exception as exc:  # erreur imprévue : message lisible plutôt qu'une page d'erreur
+        log.exception("Assistant")
+        raise RuntimeError(f"Assistant indisponible : {exc}")
     if reponse.stop_reason == "refusal":
         return "Je ne peux pas répondre à cette demande. Reformule-la autrement."
     return "\n".join(b.text for b in reponse.content if b.type == "text").strip()
