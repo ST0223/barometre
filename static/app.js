@@ -1979,7 +1979,7 @@ function ongletTableau(z, e) {
     </div>`}
     ${(s.par_zone || []).some((x) => typeof CARTE_AFRIQUE !== "undefined" && CARTE_AFRIQUE.pays[x.code]) ? `
     <div class="grille-tb grille-carte">
-      <div class="carte"><div class="carte-titre"><h3>Carte des pays</h3><span class="aide" style="font-size:11.5px">part de l'objectif atteinte</span></div>
+      <div class="carte"><div class="carte-titre"><h3>Carte des pays</h3><span class="aide" style="font-size:11.5px">réponses reçues / objectif · teinte : part atteinte</span></div>
         <div class="carte-corps">${carteSuivi(s.par_zone)}</div></div>
       <div class="carte"><div class="carte-titre"><h3>Par pays</h3></div>
         <div class="carte-corps barres">${[...s.par_zone].sort((a, b) => b.taux - a.taux).map((x) => barre(x.zone, x.realise, x.objectif)).join("")}</div></div>
@@ -2366,7 +2366,8 @@ function carteSuivi(parZone) {
   const w = Math.min(C.largeur, Math.max(...xs) + m) - x0, h = Math.min(C.hauteur, Math.max(...ys) + m) - y0;
   const fond = Object.entries(C.pays).filter(([c]) => !etude[c]).map(([c, d]) => `<path d="${d}" class="cs-fond"><title>${esc(C.noms[c])}</title></path>`).join("");
   const pays = Object.entries(etude).map(([c, x]) => `<path d="${C.pays[c]}" class="cs-pays" style="fill:${teinte(x.taux)}"><title>${esc(x.zone)} : ${x.realise} / ${x.objectif} (${nf(x.taux)} %)</title></path>`).join("");
-  const etiq = Object.entries(etude).map(([c, x]) => { const [cx, cy] = C.centres[c]; return `<text x="${cx}" y="${cy}" class="cs-etiq${x.taux >= 75 ? " clair" : ""}">${nf(x.taux)} %</text>`; }).join("");
+  // nombres réels : réponses reçues, et l'objectif du pays en dessous (la teinte et l'infobulle gardent le pourcentage)
+  const etiq = Object.entries(etude).map(([c, x]) => { const [cx, cy] = C.centres[c]; return `<text x="${cx}" y="${cy - 9}" class="cs-etiq${x.taux >= 75 ? " clair" : ""}">${nf(x.realise)}<tspan x="${cx}" dy="19" class="cs-obj">/ ${nf(x.objectif)}</tspan></text>`; }).join("");
   const legende = PALIERS_CARTE.map(([max, coul], k) => `<span><i style="background:${coul}"></i>${k === 0 ? "< 25 %" : max === Infinity ? "≥ 100 %" : `${PALIERS_CARTE[k - 1][0]}–${max} %`}</span>`).join("");
   return `<svg class="carte-suivi" viewBox="${x0} ${y0} ${w} ${h}" role="img" aria-label="Carte de l'avancement par pays">${fond}${pays}${etiq}</svg>
     <div class="legende-carte">${legende}</div>`;
